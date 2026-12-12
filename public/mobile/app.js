@@ -15,6 +15,8 @@
     'use strict';
 
     const { PENDING, SYNCED, FAILED, ApiError, tx, req, kvGet, byIndex } = window.TollSync;
+    /** App\Support\MobileApp::VERSION, put on <html> by the page; shown in Settings. */
+    const APP_VERSION = document.documentElement.dataset.version || '?';
     /** Regular sync cadence while the server is reachable. */
     const SYNC_INTERVAL_MS = 30000;
     /** Retry delays after a failed sync grow from 5s up to 5min (exponential backoff). */
@@ -93,6 +95,7 @@
             printerConnecting: 'প্রিন্টারে যুক্ত হচ্ছে…',
             printerRetryIn: 'প্রিন্টার ডিসকানেক্টেড · :seconds সেকেন্ড পর আবার চেষ্টা',
             printerDisconnected: 'প্রিন্টার ডিসকানেক্টেড',
+            printerNeedsPairing: 'প্রিন্টার ডিসকানেক্টেড · সেটিংসে "প্রিন্টার যুক্ত করুন" চাপুন',
             bleUnsupported: 'এই ব্রাউজারে Bluetooth সাপোর্ট নেই। Chrome ব্যবহার করুন বা RawBT বেছে নিন।',
             testPrint: 'টেস্ট প্রিন্ট',
             sync: 'সিঙ্ক',
@@ -183,6 +186,7 @@
             printerConnecting: 'Connecting to printer…',
             printerRetryIn: 'Printer disconnected · retrying in :seconds s',
             printerDisconnected: 'Printer disconnected',
+            printerNeedsPairing: 'Printer disconnected · tap "Connect printer" in Settings',
             bleUnsupported: 'This browser has no Bluetooth support. Use Chrome or choose RawBT.',
             testPrint: 'Test print',
             sync: 'Sync',
@@ -947,7 +951,8 @@
             case 'waiting':
                 return t('printerRetryIn', { seconds: bleRetrySeconds() }) + suffix;
             default:
-                return t('printerDisconnected') + suffix;
+                // No printer object: never paired, or Chrome could not give back the one paired before.
+                return ble.device ? t('printerDisconnected') + suffix : t('printerNeedsPairing');
         }
     };
 
@@ -982,7 +987,13 @@
             throw new Error(t('bleUnsupported'));
         }
 
-        await connectBle(await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES }));
+        const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BLE_SERVICES });
+
+        // The printer is known now, so keep trying in the background even if this first link fails.
+        await connectBle(device).catch((error) => {
+            scheduleBleReconnect();
+            throw error;
+        });
     };
 
     /** Reconnects silently to the printer paired earlier (Chrome remembers permitted devices). */
@@ -1192,7 +1203,8 @@
 
         const connecting = status === 'connecting';
 
-        return `<div class="printer-alert ${connecting ? 'printer-alert--connecting' : ''}" id="printer-alert" role="status">${connecting ? '🔄' : '🖨'} ${esc(bleStatusText())}</div>`;
+        // Tapping it opens Settings, where the connect button is.
+        return `<div class="printer-alert ${connecting ? 'printer-alert--connecting' : ''}" id="printer-alert" role="status" data-nav="settings">${connecting ? '🔄' : '🖨'} ${esc(bleStatusText())}</div>`;
     };
 
     /** Updates only the connection indicators, so typing in a form is never interrupted. */
@@ -1426,7 +1438,8 @@
                     <h2>👤 ${esc(t('account'))}</h2>
                     <p class="small">${esc(t('operator'))}: <strong>${esc(state.master.user.name)}</strong> (${esc(state.master.user.phone)})<br>
                     ${esc(t('noBooth'))}: <strong>${esc(state.master.booth.code)} — ${esc(state.master.booth.name)}</strong><br>
-                    ${esc(t('device'))}: <strong>${esc(state.master.device.code)}</strong></p>
+                    ${esc(t('device'))}: <strong>${esc(state.master.device.code)}</strong><br>
+                    ${esc(t('version'))}: <strong>${esc(APP_VERSION)}</strong></p>
                     <div class="row">
                         <button class="btn btn--ghost" data-action="toggle-lang">${esc(t('language'))}: ${state.lang === 'bn' ? 'English' : 'বাংলা'}</button>
                         ${installPrompt ? `<button class="btn btn--ghost" data-action="install">${esc(t('install'))}</button>` : ''}
