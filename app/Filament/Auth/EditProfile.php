@@ -20,6 +20,11 @@ use Filament\Support\Icons\Heroicon;
  */
 class EditProfile extends BaseEditProfile
 {
+    public static function getLabel(): string
+    {
+        return __('My profile');
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema->components([
