@@ -8,7 +8,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Browser-printable 58mm receipt (fallback when direct ESC/POS printing is off or fails).
+ * Browser-printable receipt sized to the configured paper width (fallback when direct ESC/POS printing is off or fails).
  */
 class ReceiptController extends Controller
 {
@@ -16,6 +16,9 @@ class ReceiptController extends Controller
     {
         Gate::authorize('view', $transaction);
 
-        return view('receipts.ticket', ['receipt' => ReceiptData::fromTransaction($transaction)]);
+        return view('receipts.ticket', [
+            'receipt' => ReceiptData::fromTransaction($transaction),
+            'paperWidth' => (int) config('toll.printer.paper_width'),
+        ]);
     }
 }

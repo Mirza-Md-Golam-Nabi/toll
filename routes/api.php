@@ -23,6 +23,7 @@ Route::prefix('mobile')
         Route::middleware(['throttle:120,1', AuthenticateMobileDevice::class])->group(function (): void {
             Route::get('bootstrap', [MobileController::class, 'bootstrap'])->name('bootstrap');
             Route::post('push', [MobileController::class, 'push'])->name('push');
+            Route::put('printer', [MobileController::class, 'printer'])->name('printer');
             Route::post('logout', [MobileController::class, 'logout'])->name('logout');
         });
     });

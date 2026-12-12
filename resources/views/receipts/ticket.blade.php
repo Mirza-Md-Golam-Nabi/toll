@@ -4,10 +4,10 @@
     <meta charset="utf-8">
     <title>{{ $receipt->qrPayload }}</title>
     <style>
-        @page { size: 58mm auto; margin: 0; }
+        @page { size: {{ $paperWidth }}mm auto; margin: 0; }
         * { box-sizing: border-box; }
         body {
-            width: 58mm; margin: 0; padding: 3mm 3mm 6mm;
+            width: {{ $paperWidth }}mm; margin: 0; padding: 3mm 3mm 6mm;
             font-family: 'Courier New', ui-monospace, monospace; font-size: 11px; color: #000;
         }
         .center { text-align: center; }

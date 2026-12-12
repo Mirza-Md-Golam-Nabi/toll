@@ -6,8 +6,10 @@
  * unsynced records to the central server (/api/mobile/push) whenever the phone is online
  * and refreshes rates, categories and settings (/api/mobile/bootstrap).
  *
- * Receipts are printed as ESC/POS bytes to a 58mm Bluetooth thermal printer, either through
- * the RawBT app (classic Bluetooth printers) or directly with Web Bluetooth (BLE printers).
+ * Receipts are printed as ESC/POS bytes, laid out for the printer an admin assigned to this
+ * phone (paper width, characters per line — see /admin Printers), either directly with Web
+ * Bluetooth (BLE printers) or through the RawBT app (classic Bluetooth, USB, LAN or WiFi printers).
+ * The operator may switch printer / connection here; the choice is sent to the server on sync.
  */
 (() => {
     'use strict';
@@ -72,11 +74,18 @@
             shiftOpened: 'শিফট শুরু হয়েছে',
             printer: 'প্রিন্টার',
             printerMode: 'প্রিন্টিং পদ্ধতি',
-            modeRawbt: 'RawBT অ্যাপ (Bluetooth — প্রস্তাবিত)',
+            modeRawbt: 'RawBT অ্যাপ (Bluetooth / USB / LAN / WiFi)',
             modeBle: 'সরাসরি Bluetooth (BLE প্রিন্টার)',
             modeBrowser: 'ব্রাউজার প্রিন্ট',
             modeNone: 'প্রিন্ট ছাড়া',
-            rawbtHelp: 'Play Store থেকে "RawBT" অ্যাপ ইনস্টল করে সেখানে প্রিন্টারটি একবার যুক্ত করুন।',
+            rawbtHelp: 'Play Store থেকে "RawBT" অ্যাপ ইনস্টল করে সেখানে প্রিন্টারটি (Bluetooth, USB, অথবা LAN/WiFi প্রিন্টারের IP ও পোর্ট 9100) একবার যুক্ত করুন।',
+            printerSelect: 'কোন প্রিন্টার',
+            noPrinter: 'কোনো প্রিন্টার নির্ধারিত নেই',
+            noPrinterConfigured: 'এই বুথের কোনো প্রিন্টার অ্যাডমিন প্যানেলে যোগ করা হয়নি। ডিফল্ট মাপ ব্যবহার হচ্ছে।',
+            paperInfo: 'কাগজ :width mm · প্রতি লাইনে :chars অক্ষর',
+            printerAddress: 'Bluetooth নাম / IP: :address',
+            printerPending: 'পরিবর্তনটি সার্ভারে পাঠানো বাকি — ইন্টারনেট এলে নিজে থেকেই যাবে।',
+            printerOverridden: 'অ্যাডমিন প্রিন্টার সেটিং বদলেছেন — নতুন সেটিং নেওয়া হয়েছে।',
             bleHelp: 'অ্যাপ খোলার পর একবার "প্রিন্টার যুক্ত করুন" চাপতে হবে।',
             connectPrinter: 'প্রিন্টার যুক্ত করুন',
             printerConnected: 'প্রিন্টার যুক্ত: :name',
@@ -152,11 +161,18 @@
             shiftOpened: 'Shift opened',
             printer: 'Printer',
             printerMode: 'Printing method',
-            modeRawbt: 'RawBT app (Bluetooth — recommended)',
+            modeRawbt: 'RawBT app (Bluetooth / USB / LAN / WiFi)',
             modeBle: 'Direct Bluetooth (BLE printers)',
             modeBrowser: 'Browser print',
             modeNone: 'No printing',
-            rawbtHelp: 'Install the "RawBT" app from the Play Store and pair the printer in it once.',
+            rawbtHelp: 'Install the "RawBT" app from the Play Store and add the printer in it once (Bluetooth, USB, or the IP and port 9100 of a LAN/WiFi printer).',
+            printerSelect: 'Printer',
+            noPrinter: 'No printer assigned',
+            noPrinterConfigured: 'No printer of this booth has been added in the admin panel. The default paper size is used.',
+            paperInfo: 'Paper :width mm · :chars characters per line',
+            printerAddress: 'Bluetooth name / IP: :address',
+            printerPending: 'Not sent to the server yet — it goes automatically when the internet is back.',
+            printerOverridden: 'An admin changed the printer setting — the new setting is now used.',
             bleHelp: 'Tap "Connect printer" once after opening the app.',
             connectPrinter: 'Connect printer',
             printerConnected: 'Printer connected: :name',
@@ -202,7 +218,7 @@
         lastError: null,
         authExpired: false,
         screen: 'collect',
-        printer: { mode: 'rawbt' },
+        printer: { printer_id: null, connection: null, base: null, pending: false }, // operator's own choice, see activePrinter()
         clockSkewMinutes: 0,
         busy: false,
     };
@@ -401,6 +417,7 @@
                 }
 
                 await window.TollSync.pushPending(state.auth.token);
+                await pushPrinterChoice();
                 await applyMaster((await api('GET', '/bootstrap')).data);
             });
 
@@ -571,14 +588,93 @@
         queueSync(300);
     };
 
+    // ------------------------------------------------------------------ printer setting
+    /** Used until an admin assigns a printer: an 80mm roll, 48 characters per line. */
+    const DEFAULT_LAYOUT = { paper_width: 80, chars_per_line: 48, auto_cut: true, print_qr: true };
+    const CONNECTIONS = [['ble', 'modeBle'], ['rawbt', 'modeRawbt'], ['browser', 'modeBrowser'], ['none', 'modeNone']];
+
+    /** What the server says (App\Models\MobileDevice::printerSettings). */
+    const serverPrinter = () => state.master?.printer || { printer_id: null, connection: null, updated_at: null, available: [] };
+
+    /** The operator's change wins until the server has accepted or refused it. */
+    const activePrinter = () => {
+        const id = state.printer.pending ? state.printer.printer_id : serverPrinter().printer_id;
+
+        return serverPrinter().available.find((p) => p.id === id) || null;
+    };
+
+    const layout = () => activePrinter() || DEFAULT_LAYOUT;
+
+    /** Phone's own connection, else the printer's, else the last one chosen on this phone (BLE by default). */
+    const printerMode = () => (state.printer.pending ? state.printer.connection : serverPrinter().connection)
+        || activePrinter()?.connection
+        || state.printer.connection
+        || 'ble';
+
+    /** Saves the operator's choice on the phone; the next sync sends it to the server. */
+    const choosePrinter = async (printerId, connection) => {
+        const printer = serverPrinter().available.find((p) => p.id === printerId) || null;
+
+        state.printer = {
+            printer_id: printer?.id ?? null,
+            connection: connection === printer?.connection ? null : connection,
+            base: state.printer.pending ? state.printer.base : serverPrinter().updated_at,
+            pending: true,
+        };
+        await kvSet('printer', state.printer);
+
+        if (printerMode() === 'ble') {
+            restoreBlePrinter().catch(() => {});
+        }
+
+        render();
+        scheduleSync(300);
+    };
+
+    /** Sends a pending printer choice. The admin's newer setting wins (applied = false). */
+    const pushPrinterChoice = async () => {
+        if (!state.printer.pending) {
+            return;
+        }
+
+        let response;
+
+        try {
+            response = await api('PUT', '/printer', {
+                printer_id: state.printer.printer_id,
+                connection: state.printer.connection,
+                base: state.printer.base,
+            });
+        } catch (error) {
+            if (error.status !== 422) {
+                throw error;
+            }
+
+            response = { applied: false, printer: serverPrinter() }; // the printer was removed meanwhile
+        }
+
+        const mode = printerMode();
+        state.master.printer = response.printer;
+        await kvSet('master', state.master);
+        state.printer = { printer_id: null, connection: mode, base: null, pending: false };
+        await kvSet('printer', state.printer);
+
+        if (!response.applied) {
+            toast(t('printerOverridden'), 'info');
+        }
+    };
+
     // ------------------------------------------------------------------ ESC/POS receipt
-    const CHARS_PER_LINE = 32;
 
     /** Thermal printers only print plain ASCII reliably (no Bangla glyphs). */
     const ascii = (text) => String(text ?? '').normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
 
     class Escpos {
-        constructor() {
+        constructor(paper = layout()) {
+            this.paper = paper;
+            this.width = paper.chars_per_line;
+            /** 80mm-class paper: bigger amount and QR code. */
+            this.wide = this.width >= 42;
             this.bytes = [0x1b, 0x40];
             this.lines = [];
         }
@@ -616,31 +712,40 @@
         }
 
         rule() {
-            return this.text('-'.repeat(CHARS_PER_LINE));
+            return this.text('-'.repeat(this.width));
         }
 
         pair(label, value) {
             const left = ascii(label) + ':';
             const right = ascii(value);
-            const space = Math.max(1, CHARS_PER_LINE - left.length - right.length);
+            const space = Math.max(1, this.width - left.length - right.length);
 
             return this.text(left + ' '.repeat(space) + right);
         }
 
         qr(data) {
+            if (!this.paper.print_qr) {
+                return this;
+            }
+
             const payload = [...ascii(data)].map((ch) => ch.charCodeAt(0));
             const length = payload.length + 3;
 
             return this
                 .raw(0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00)
-                .raw(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x05)
+                .raw(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, this.wide ? 0x07 : 0x05)
                 .raw(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31)
                 .raw(0x1d, 0x28, 0x6b, length & 0xff, length >> 8, 0x31, 0x50, 0x30, ...payload)
                 .raw(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
         }
 
         feedAndCut() {
-            return this.raw(0x1b, 0x64, 0x03, 0x1d, 0x56, 0x42, 0x00);
+            return this.paper.auto_cut ? this.raw(0x1b, 0x64, 0x03, 0x1d, 0x56, 0x42, 0x00) : this.raw(0x1b, 0x64, 0x05);
+        }
+
+        /** The receipt amount: double height, and double width too on wide paper. */
+        amount(value) {
+            return this.size(this.wide ? 2 : 1, 2).bold(true).text(value).bold(false).size(1, 1);
         }
 
         toUint8Array() {
@@ -691,7 +796,7 @@
 
         p.rule().align('left');
         receipt.rows.forEach(([label, value]) => p.pair(label, value));
-        p.rule().align('center').size(1, 2).bold(true).text((receipt.exempt ? 'EXEMPT ' : '') + receipt.amount).bold(false).size(1, 1);
+        p.rule().align('center').amount((receipt.exempt ? 'EXEMPT ' : '') + receipt.amount);
         p.qr(receipt.qr).text(receipt.footer);
 
         if (receipt.helpline) {
@@ -799,7 +904,18 @@
         window.location.href = 'intent:base64,' + btoa(binary) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
     };
 
+    /** Sizes the printed page to the printer's paper width. */
     const browserPrint = (html) => {
+        let style = $('#print-page-style');
+
+        if (!style) {
+            style = document.createElement('style');
+            style.id = 'print-page-style';
+            document.head.appendChild(style);
+        }
+
+        const width = Number(layout().paper_width) || DEFAULT_LAYOUT.paper_width;
+        style.textContent = `@media print { @page { size: ${width}mm auto; margin: 0; } .print-area { width: ${width}mm; } }`;
         $('#print-area').innerHTML = html;
         window.print();
     };
@@ -807,7 +923,7 @@
     /** Sends a receipt with the chosen method. Returns false (never throws) when printing failed. */
     const send = async (bytes, html) => {
         try {
-            switch (state.printer.mode) {
+            switch (printerMode()) {
                 case 'none':
                     break;
                 case 'browser':
@@ -1099,29 +1215,49 @@
             ${bottomnav()}`;
     };
 
-    const settingsScreen = () => {
-        const mode = state.printer.mode;
+    const printerCard = () => {
+        const mode = printerMode();
         const bleName = ble.device?.name;
+        const { available } = serverPrinter();
+        const printer = activePrinter();
+        const paper = layout();
+
+        return `
+            <section class="card stack">
+                <h2>🖨 ${esc(t('printer'))}</h2>
+                ${available.length ? `
+                    <div class="field">
+                        <label for="printer_id">${esc(t('printerSelect'))}</label>
+                        <select class="input" id="printer_id">
+                            <option value="">${esc(t('noPrinter'))}</option>
+                            ${available.map((p) => `<option value="${p.id}" ${printer?.id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+                        </select>
+                    </div>` : `<p class="muted small">${esc(t('noPrinterConfigured'))}</p>`}
+                <p class="small"><strong>${esc(t('paperInfo', { width: paper.paper_width, chars: paper.chars_per_line }))}</strong></p>
+                ${printer?.address ? `<p class="small">${esc(t('printerAddress', { address: printer.address }))}</p>` : ''}
+                <div class="field">
+                    <label for="printer_mode">${esc(t('printerMode'))}</label>
+                    <select class="input" id="printer_mode">
+                        ${CONNECTIONS.map(([value, label]) => `<option value="${value}" ${mode === value ? 'selected' : ''}>${esc(t(label))}</option>`).join('')}
+                    </select>
+                </div>
+                ${state.printer.pending ? `<p class="small">⏳ ${esc(t('printerPending'))}</p>` : ''}
+                ${mode === 'rawbt' ? `<p class="muted small">${esc(t('rawbtHelp'))}</p>` : ''}
+                ${mode === 'ble' ? `
+                    <p class="muted small">${esc(t('bleHelp'))}</p>
+                    <p class="small"><strong>${esc(bleName ? t('printerConnected', { name: bleName }) : t('printerNotConnected'))}</strong></p>
+                    <button class="btn btn--ghost" data-action="pair-ble">🔗 ${esc(t('connectPrinter'))}</button>` : ''}
+                <button class="btn btn--ghost" data-action="test-print">${esc(t('testPrint'))}</button>
+            </section>`;
+    };
+
+    const settingsScreen = () => {
 
         return `
             ${topbar()}
             <main class="content">
                 ${banners()}
-                <section class="card stack">
-                    <h2>🖨 ${esc(t('printer'))}</h2>
-                    <div class="field">
-                        <label for="printer_mode">${esc(t('printerMode'))}</label>
-                        <select class="input" id="printer_mode">
-                            ${[['rawbt', 'modeRawbt'], ['ble', 'modeBle'], ['browser', 'modeBrowser'], ['none', 'modeNone']].map(([value, label]) => `<option value="${value}" ${mode === value ? 'selected' : ''}>${esc(t(label))}</option>`).join('')}
-                        </select>
-                    </div>
-                    ${mode === 'rawbt' ? `<p class="muted small">${esc(t('rawbtHelp'))}</p>` : ''}
-                    ${mode === 'ble' ? `
-                        <p class="muted small">${esc(t('bleHelp'))}</p>
-                        <p class="small"><strong>${esc(bleName ? t('printerConnected', { name: bleName }) : t('printerNotConnected'))}</strong></p>
-                        <button class="btn btn--ghost" data-action="pair-ble">🔗 ${esc(t('connectPrinter'))}</button>` : ''}
-                    <button class="btn btn--ghost" data-action="test-print">${esc(t('testPrint'))}</button>
-                </section>
+                ${printerCard()}
                 <section class="card stack">
                     <h2>🔄 ${esc(t('sync'))}</h2>
                     <p class="small">${esc(t('lastSync'))}: <strong>${esc(state.lastSync || t('never'))}</strong> · ${esc(t('pending', { count: state.pending }))}</p>
@@ -1349,7 +1485,13 @@
                         header: 'TEST PRINT',
                         duplicate: false,
                         exempt: false,
-                        rows: [['Booth', state.master.booth.code], ['Device', state.master.device.code], ['Date', stamp()]],
+                        rows: [
+                            ['Booth', state.master.booth.code],
+                            ['Device', state.master.device.code],
+                            ['Printer', activePrinter()?.name || '-'],
+                            ['Paper', `${layout().paper_width}mm / ${layout().chars_per_line} chars`],
+                            ['Date', stamp()],
+                        ],
                         amount: 'Tk 0.00',
                         footer: state.master.settings.receipt_footer,
                         helpline: null,
@@ -1376,9 +1518,12 @@
 
     document.addEventListener('change', async (event) => {
         if (event.target.id === 'printer_mode') {
-            state.printer.mode = event.target.value;
-            await kvSet('printer', state.printer);
-            render();
+            await choosePrinter(activePrinter()?.id ?? null, event.target.value);
+        }
+
+        if (event.target.id === 'printer_id') {
+            const printer = serverPrinter().available.find((p) => p.id === Number(event.target.value));
+            await choosePrinter(printer?.id ?? null, printer?.connection ?? printerMode());
         }
     });
 
@@ -1430,14 +1575,16 @@
         document.documentElement.lang = state.lang;
         state.auth = (await kvGet('auth')) || null;
         state.master = (await kvGet('master')) || null;
-        state.printer = (await kvGet('printer')) || state.printer;
+        // Older versions stored only { mode }.
+        const { mode: legacyMode, ...savedPrinter } = (await kvGet('printer')) || {};
+        state.printer = { ...state.printer, ...savedPrinter, connection: savedPrinter.connection ?? legacyMode ?? null };
         state.lastSync = (await kvGet('last_sync')) || null;
 
         await pruneOldTickets().catch(() => {});
         await refreshLocal();
         render();
 
-        if (state.printer.mode === 'ble') {
+        if (printerMode() === 'ble') {
             restoreBlePrinter().catch(() => {});
         }
 

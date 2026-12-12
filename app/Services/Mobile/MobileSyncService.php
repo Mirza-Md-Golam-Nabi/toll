@@ -57,6 +57,7 @@ class MobileSyncService
                 'ticket_prefix' => $device->ticketPrefix(),
             ],
             'booth' => $device->booth->only(['id', 'code', 'name']),
+            'printer' => $device->printerSettings(),
             'shifts' => Shift::query()->active()->orderBy('sort_order')->get(['id', 'name', 'start_time', 'end_time'])->toArray(),
             'categories' => $this->categories(),
             'settings' => collect(Settings::all())

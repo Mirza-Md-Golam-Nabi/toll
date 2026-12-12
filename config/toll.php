@@ -25,7 +25,10 @@ return [
         'connector' => env('TOLL_PRINTER_CONNECTOR', 'windows'),
         'target' => env('TOLL_PRINTER_TARGET', 'POS58'),
         'port' => (int) env('TOLL_PRINTER_PORT', 9100),
-        'chars_per_line' => (int) env('TOLL_PRINTER_CHARS', 32),
+        // Paper roll width in mm (58 / 80) and characters per line in the standard font (32 / 48).
+        // Phones use the printer set up on the Printers page instead.
+        'paper_width' => (int) env('TOLL_PRINTER_PAPER', 80),
+        'chars_per_line' => (int) env('TOLL_PRINTER_CHARS', 48),
     ],
 
     /* Editable from the Settings page; these are the fallbacks. */

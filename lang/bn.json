@@ -282,5 +282,20 @@
     "Transparent & audited": "স্বচ্ছ ও নিরীক্ষিত",
     "All transactions are recorded and synced to the central server.": "সকল লেনদেন সংরক্ষিত ও কেন্দ্রীয় সার্ভারে সিঙ্ক হয়।",
     "Always ask for a receipt": "সবসময় রসিদ নিন",
-    "Pay only the rate shown above and keep your receipt.": "শুধুমাত্র উপরে দেখানো হার পরিশোধ করুন এবং রসিদ সংরক্ষণ করুন।"
+    "Pay only the rate shown above and keep your receipt.": "শুধুমাত্র উপরে দেখানো হার পরিশোধ করুন এবং রসিদ সংরক্ষণ করুন।",
+    "Printers": "প্রিন্টারসমূহ",
+    "Connection": "সংযোগ",
+    "Bluetooth name / IP address": "Bluetooth নাম / IP ঠিকানা",
+    "Paper width": "কাগজের চওড়া",
+    "Characters per line": "প্রতি লাইনে অক্ষর",
+    "Cut paper after each receipt": "প্রতিটি রসিদের পর কাগজ কাটবে",
+    "Print QR code": "QR কোড প্রিন্ট করবে",
+    "Phones": "ফোন",
+    "No printer assigned": "কোনো প্রিন্টার নির্ধারিত নেই",
+    "Same as the printer's": "প্রিন্টারের সেটিং অনুযায়ী",
+    "The operator can also change this in the phone app.": "অপারেটরও ফোনের অ্যাপ থেকে এটি বদলাতে পারবেন।",
+    "Phones cannot reach LAN / WiFi printers directly; choose RawBT for them.": "ফোন সরাসরি LAN / WiFi প্রিন্টারে প্রিন্ট পাঠাতে পারে না; সেগুলোর জন্য RawBT বেছে নিন।",
+    "Shown on the phone so the operator connects to the right printer.": "ফোনে দেখানো হবে, যাতে অপারেটর সঠিক প্রিন্টারের সাথে যুক্ত হন।",
+    "Standard rolls: 58 or 80 mm.": "সাধারণ রোল: 58 বা 80 mm।",
+    "Filled in from the paper width (58 mm = 32, 80 mm = 48). Change it only if the receipt lines wrap or look short.": "কাগজের চওড়া থেকে নিজে বসে যায় (58 mm = 32, 80 mm = 48)। রসিদের লাইন ভেঙে গেলে বা ছোট দেখালে তবেই বদলান।"
 }

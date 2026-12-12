@@ -35,6 +35,8 @@ enum Permission: string implements HasLabel
     case ManageBooths = 'booths.manage';
     case ViewMobileDevices = 'mobile_devices.view';
     case ManageMobileDevices = 'mobile_devices.manage';
+    case ViewPrinters = 'printers.view';
+    case ManagePrinters = 'printers.manage';
     case ViewUsers = 'users.view';
     case ManageUsers = 'users.manage';
     case ManageSettings = 'settings.manage';

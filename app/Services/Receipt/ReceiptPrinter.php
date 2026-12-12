@@ -11,7 +11,7 @@ use Mike42\Escpos\Printer;
 use Throwable;
 
 /**
- * Prints a receipt straight to a 58mm ESC/POS thermal printer.
+ * Prints a receipt straight to an ESC/POS thermal printer (paper size from config/toll.php).
  * Returns false when direct printing is disabled or fails, so the UI can fall back
  * to the browser receipt page.
  */

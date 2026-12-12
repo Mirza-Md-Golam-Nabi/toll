@@ -4,8 +4,10 @@ namespace App\Services\Mobile;
 
 use App\Enums\AuditEvent;
 use App\Enums\Permission;
+use App\Enums\PrinterConnection;
 use App\Exceptions\TollException;
 use App\Models\MobileDevice;
+use App\Models\Printer;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Support\Facades\DB;
@@ -98,6 +100,40 @@ class MobileDeviceService
         $this->audit->log(AuditEvent::Logout, $device, actor: $device->user);
 
         $device->update(['token_hash' => null, 'user_id' => null]);
+    }
+
+    /**
+     * Saves the printer the operator chose on the phone. `$base` is the setting's stamp the phone
+     * last received; when an admin changed the setting since then, the admin's choice wins and
+     * nothing is saved. A connection equal to the printer's own is stored as "no override".
+     */
+    public function updatePrinter(MobileDevice $device, ?int $printerId, ?PrinterConnection $connection, ?string $base): bool
+    {
+        if ($base !== $device->printer_updated_at?->toDateTimeString()) {
+            return false;
+        }
+
+        $printer = $printerId ? Printer::query()->find($printerId) : null;
+        $override = $connection === $printer?->connection_type ? null : $connection;
+
+        if ($device->printer_id === $printer?->id && $device->printer_connection === $override) {
+            return true;
+        }
+
+        $old = ['printer_id' => $device->printer_id, 'printer_connection' => $device->printer_connection?->value];
+
+        $device->forceFill([
+            'printer_id' => $printer?->id,
+            'printer_connection' => $override,
+            'printer_updated_at' => now(),
+        ])->saveQuietly();
+
+        $this->audit->log(AuditEvent::Updated, $device, $old, [
+            'printer_id' => $device->printer_id,
+            'printer_connection' => $device->printer_connection?->value,
+        ], actor: $device->user);
+
+        return true;
     }
 
     /** Blocks the phone: its token stops working immediately. */

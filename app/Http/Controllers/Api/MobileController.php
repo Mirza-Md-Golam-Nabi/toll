@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\AppMode;
+use App\Enums\PrinterConnection;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MobileLoginRequest;
+use App\Http\Requests\MobilePrinterRequest;
 use App\Http\Requests\MobilePushRequest;
 use App\Models\MobileDevice;
 use App\Models\User;
@@ -64,6 +66,22 @@ class MobileController extends Controller
             $request->validated('sessions'),
             $request->validated('tickets'),
         ));
+    }
+
+    /** The operator chose another printer or connection on the phone (possibly while offline). */
+    public function printer(MobilePrinterRequest $request): JsonResponse
+    {
+        $device = $this->device($request);
+        $connection = $request->validated('connection');
+
+        $applied = $this->devices->updatePrinter(
+            $device,
+            $request->validated('printer_id'),
+            $connection ? PrinterConnection::from($connection) : null,
+            $request->validated('base'),
+        );
+
+        return response()->json(['applied' => $applied, 'printer' => $device->refresh()->printerSettings()]);
     }
 
     public function logout(Request $request): JsonResponse
