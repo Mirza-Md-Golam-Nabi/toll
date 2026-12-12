@@ -90,7 +90,8 @@
             connectPrinter: 'প্রিন্টার যুক্ত করুন',
             printerConnected: 'প্রিন্টার যুক্ত: :name',
             printerNotConnected: 'প্রিন্টার যুক্ত নেই',
-            printerReconnecting: 'প্রিন্টারে আবার যুক্ত হচ্ছে: :name',
+            printerConnecting: 'প্রিন্টারে যুক্ত হচ্ছে…',
+            printerRetryIn: 'প্রিন্টার ডিসকানেক্টেড · :seconds সেকেন্ড পর আবার চেষ্টা',
             printerDisconnected: 'প্রিন্টার ডিসকানেক্টেড',
             bleUnsupported: 'এই ব্রাউজারে Bluetooth সাপোর্ট নেই। Chrome ব্যবহার করুন বা RawBT বেছে নিন।',
             testPrint: 'টেস্ট প্রিন্ট',
@@ -179,7 +180,8 @@
             connectPrinter: 'Connect printer',
             printerConnected: 'Printer connected: :name',
             printerNotConnected: 'Printer not connected',
-            printerReconnecting: 'Reconnecting to printer: :name',
+            printerConnecting: 'Connecting to printer…',
+            printerRetryIn: 'Printer disconnected · retrying in :seconds s',
             printerDisconnected: 'Printer disconnected',
             bleUnsupported: 'This browser has no Bluetooth support. Use Chrome or choose RawBT.',
             testPrint: 'Test print',
@@ -834,9 +836,10 @@
     /** Small chunks with a pause, so cheap printers with a tiny buffer are not flooded. */
     const BLE_CHUNK_BYTES = 100;
     const BLE_CHUNK_PAUSE_MS = 25;
-    const BLE_RECONNECT_MAX_MS = 60000;
+    const BLE_RECONNECT_MAX_MS = 15000;
 
-    const ble = { device: null, characteristic: null, connecting: null, retryTimer: null };
+    /** retryAt: when the next automatic attempt starts; tick: the countdown refresh. */
+    const ble = { device: null, characteristic: null, connecting: null, retryTimer: null, retryAt: null, tick: null };
 
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -861,46 +864,105 @@
         }
 
         if (isBleConnected()) {
+            cancelBleRetry();
+
             return Promise.resolve();
         }
 
-        ble.connecting ??= (async () => {
+        if (ble.connecting) {
+            return ble.connecting;
+        }
+
+        cancelBleRetry();
+        ble.connecting = (async () => {
             try {
                 ble.characteristic = await findWritable(await ble.device.gatt.connect());
-                clearTimeout(ble.retryTimer);
-                renderBleState();
+                cancelBleRetry();
+                renderIfSettings();
             } finally {
                 ble.connecting = null;
+                renderBleIndicators();
             }
         })();
+        renderBleIndicators();
 
         return ble.connecting;
     };
 
+    const cancelBleRetry = () => {
+        clearTimeout(ble.retryTimer);
+        clearInterval(ble.tick);
+        ble.retryTimer = null;
+        ble.tick = null;
+        ble.retryAt = null;
+    };
+
     /** Retries in the background with backoff, only while the app is on screen and set to BLE. */
     const scheduleBleReconnect = (delay = 1000) => {
-        clearTimeout(ble.retryTimer);
+        cancelBleRetry();
 
-        if (!ble.device || document.visibilityState !== 'visible' || printerMode() !== 'ble') {
-            return;
+        if (ble.device && document.visibilityState === 'visible' && printerMode() === 'ble') {
+            ble.retryAt = Date.now() + delay;
+            ble.tick = setInterval(renderBleIndicators, 1000);
+            ble.retryTimer = setTimeout(() => {
+                reconnectBle().catch(() => scheduleBleReconnect(Math.min(delay * 2, BLE_RECONNECT_MAX_MS)));
+            }, delay);
         }
 
-        ble.retryTimer = setTimeout(() => {
-            reconnectBle().catch(() => scheduleBleReconnect(Math.min(delay * 2, BLE_RECONNECT_MAX_MS)));
-        }, delay);
+        renderBleIndicators();
     };
 
     /** Chrome drops the link when the app is hidden and the printer may drop it when idle. */
     const onBleDisconnected = () => {
         ble.characteristic = null;
-        renderBleState();
+        renderIfSettings();
         scheduleBleReconnect();
     };
 
-    /** The top alert updates in place; the settings card (connect button) re-renders. */
-    const renderBleState = () => {
-        renderStatus();
-        renderIfSettings();
+    /** connected | connecting | waiting (an automatic retry is scheduled) | disconnected */
+    const bleState = () => {
+        if (isBleConnected()) {
+            return 'connected';
+        }
+
+        if (ble.connecting) {
+            return 'connecting';
+        }
+
+        return ble.retryAt ? 'waiting' : 'disconnected';
+    };
+
+    const bleRetrySeconds = () => Math.max(1, Math.ceil(((ble.retryAt ?? Date.now()) - Date.now()) / 1000));
+
+    /** Same wording for the top line and the settings card; the card adds the printer name. */
+    const bleStatusText = (withName = false) => {
+        const name = ble.device?.name || '';
+        const suffix = withName && name ? ` (${name})` : '';
+
+        switch (bleState()) {
+            case 'connected':
+                return t('printerConnected', { name });
+            case 'connecting':
+                return t('printerConnecting') + suffix;
+            case 'waiting':
+                return t('printerRetryIn', { seconds: bleRetrySeconds() }) + suffix;
+            default:
+                return t('printerDisconnected') + suffix;
+        }
+    };
+
+    /** Updates the top line and the settings status in place, without re-rendering the screen. */
+    const renderBleIndicators = () => {
+        const alert = $('#printer-alert');
+        const status = $('#ble-status');
+
+        if (alert) {
+            alert.outerHTML = printerAlert();
+        }
+
+        if (status) {
+            status.textContent = bleStatusText(true);
+        }
     };
 
     const connectBle = async (device) => {
@@ -1120,10 +1182,18 @@
         ? `<div class="banner banner--warning" id="offline-banner">${esc(t('offlineSaving', { count: state.pending }))}</div>`
         : '<div id="offline-banner" hidden></div>');
 
-    /** Small red line under the top bar while the BLE printer is not connected. */
-    const printerAlert = () => (printerMode() === 'ble' && !isBleConnected()
-        ? `<div class="printer-alert" id="printer-alert" role="status">🖨 ${esc(t('printerDisconnected'))}</div>`
-        : '<div id="printer-alert" hidden></div>');
+    /** Small line under the top bar while the BLE printer is not connected: yellow while connecting, red otherwise. */
+    const printerAlert = () => {
+        const status = bleState();
+
+        if (printerMode() !== 'ble' || status === 'connected') {
+            return '<div id="printer-alert" hidden></div>';
+        }
+
+        const connecting = status === 'connecting';
+
+        return `<div class="printer-alert ${connecting ? 'printer-alert--connecting' : ''}" id="printer-alert" role="status">${connecting ? '🔄' : '🖨'} ${esc(bleStatusText())}</div>`;
+    };
 
     /** Updates only the connection indicators, so typing in a form is never interrupted. */
     const renderStatus = () => {
@@ -1302,10 +1372,6 @@
 
     const printerCard = () => {
         const mode = printerMode();
-        const bleName = ble.device?.name || '';
-        const bleStatus = !ble.device
-            ? t('printerNotConnected')
-            : t(isBleConnected() ? 'printerConnected' : 'printerReconnecting', { name: bleName });
         const { available } = serverPrinter();
         const printer = activePrinter();
         const paper = layout();
@@ -1332,7 +1398,7 @@
                 ${state.printer.pending ? `<p class="small">⏳ ${esc(t('printerPending'))}</p>` : ''}
                 ${mode === 'rawbt' ? `<p class="muted small">${esc(t('rawbtHelp'))}</p>` : ''}
                 ${mode === 'ble' ? `
-                    <p class="small"><strong>${esc(bleStatus)}</strong></p>
+                    <p class="small"><strong id="ble-status">${esc(bleStatusText(true))}</strong></p>
                     ${isBleConnected() ? '' : `
                         <p class="muted small">${esc(t('bleHelp'))}</p>
                         <button class="btn btn--ghost" data-action="pair-ble">🔗 ${esc(t('connectPrinter'))}</button>`}` : ''}
@@ -1651,7 +1717,7 @@
                 (ble.device ? reconnectBle() : restoreBlePrinter()).catch(() => scheduleBleReconnect());
             }
         } else {
-            clearTimeout(ble.retryTimer);
+            cancelBleRetry();
         }
     });
 
