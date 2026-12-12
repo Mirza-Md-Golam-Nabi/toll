@@ -56,7 +56,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
     background: linear-gradient(135deg, var(--brand), var(--brand-dark));
     color: #fff;
 }
+.topbar { flex-wrap: wrap; }
 .topbar__title { flex: 1; min-width: 0; }
+.printer-alert {
+    flex-basis: 100%; margin: 4px -14px -10px; padding: 3px 14px;
+    background: #fef2f2; color: var(--danger); font-size: .75rem; font-weight: 600; text-align: center;
+}
 .topbar__title strong { display: block; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar__title small { display: block; opacity: .85; font-size: .78rem; }
 

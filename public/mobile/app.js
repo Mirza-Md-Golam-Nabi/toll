@@ -90,6 +90,8 @@
             connectPrinter: 'প্রিন্টার যুক্ত করুন',
             printerConnected: 'প্রিন্টার যুক্ত: :name',
             printerNotConnected: 'প্রিন্টার যুক্ত নেই',
+            printerReconnecting: 'প্রিন্টারে আবার যুক্ত হচ্ছে: :name',
+            printerDisconnected: 'প্রিন্টার ডিসকানেক্টেড',
             bleUnsupported: 'এই ব্রাউজারে Bluetooth সাপোর্ট নেই। Chrome ব্যবহার করুন বা RawBT বেছে নিন।',
             testPrint: 'টেস্ট প্রিন্ট',
             sync: 'সিঙ্ক',
@@ -177,6 +179,8 @@
             connectPrinter: 'Connect printer',
             printerConnected: 'Printer connected: :name',
             printerNotConnected: 'Printer not connected',
+            printerReconnecting: 'Reconnecting to printer: :name',
+            printerDisconnected: 'Printer disconnected',
             bleUnsupported: 'This browser has no Bluetooth support. Use Chrome or choose RawBT.',
             testPrint: 'Test print',
             sync: 'Sync',
@@ -827,7 +831,16 @@
         '0000fee7-0000-1000-8000-00805f9b34fb',
     ];
 
-    const ble = { device: null, characteristic: null };
+    /** Small chunks with a pause, so cheap printers with a tiny buffer are not flooded. */
+    const BLE_CHUNK_BYTES = 100;
+    const BLE_CHUNK_PAUSE_MS = 25;
+    const BLE_RECONNECT_MAX_MS = 60000;
+
+    const ble = { device: null, characteristic: null, connecting: null, retryTimer: null };
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    const isBleConnected = () => Boolean(ble.characteristic && ble.device?.gatt.connected);
 
     const findWritable = async (server) => {
         for (const service of await server.getPrimaryServices()) {
@@ -841,11 +854,65 @@
         throw new Error('No writable characteristic');
     };
 
-    const connectBle = async (device) => {
-        ble.device = device;
-        ble.characteristic = await findWritable(await device.gatt.connect());
-        await kvSet('ble_device_id', device.id);
+    /** Opens the GATT link once at a time; concurrent callers share the same attempt. */
+    const reconnectBle = () => {
+        if (!ble.device) {
+            return Promise.reject(new Error(t('printerNotConnected')));
+        }
+
+        if (isBleConnected()) {
+            return Promise.resolve();
+        }
+
+        ble.connecting ??= (async () => {
+            try {
+                ble.characteristic = await findWritable(await ble.device.gatt.connect());
+                clearTimeout(ble.retryTimer);
+                renderBleState();
+            } finally {
+                ble.connecting = null;
+            }
+        })();
+
+        return ble.connecting;
+    };
+
+    /** Retries in the background with backoff, only while the app is on screen and set to BLE. */
+    const scheduleBleReconnect = (delay = 1000) => {
+        clearTimeout(ble.retryTimer);
+
+        if (!ble.device || document.visibilityState !== 'visible' || printerMode() !== 'ble') {
+            return;
+        }
+
+        ble.retryTimer = setTimeout(() => {
+            reconnectBle().catch(() => scheduleBleReconnect(Math.min(delay * 2, BLE_RECONNECT_MAX_MS)));
+        }, delay);
+    };
+
+    /** Chrome drops the link when the app is hidden and the printer may drop it when idle. */
+    const onBleDisconnected = () => {
+        ble.characteristic = null;
+        renderBleState();
+        scheduleBleReconnect();
+    };
+
+    /** The top alert updates in place; the settings card (connect button) re-renders. */
+    const renderBleState = () => {
+        renderStatus();
         renderIfSettings();
+    };
+
+    const connectBle = async (device) => {
+        if (ble.device !== device) {
+            ble.device?.removeEventListener('gattserverdisconnected', onBleDisconnected);
+            device.addEventListener('gattserverdisconnected', onBleDisconnected);
+            ble.device = device;
+            ble.characteristic = null;
+        }
+
+        await kvSet('ble_device_id', device.id);
+        await reconnectBle();
     };
 
     const pairBlePrinter = async () => {
@@ -867,31 +934,45 @@
         const device = (await navigator.bluetooth.getDevices()).find((d) => d.id === id);
 
         if (device) {
-            await connectBle(device).catch(() => {});
+            await connectBle(device).catch(() => scheduleBleReconnect());
+        }
+    };
+
+    /** Prefers acknowledged writes (the printer paces us); otherwise pauses between chunks. */
+    const writeBleChunks = async (bytes) => {
+        await reconnectBle();
+        const characteristic = ble.characteristic;
+        const acknowledged = characteristic.properties.write;
+
+        for (let offset = 0; offset < bytes.length; offset += BLE_CHUNK_BYTES) {
+            const chunk = bytes.slice(offset, offset + BLE_CHUNK_BYTES);
+
+            if (acknowledged) {
+                await characteristic.writeValue(chunk);
+            } else {
+                await characteristic.writeValueWithoutResponse(chunk);
+                await sleep(BLE_CHUNK_PAUSE_MS);
+            }
         }
     };
 
     const writeBle = async (bytes) => {
-        if (!ble.characteristic) {
+        if (!ble.device) {
             await restoreBlePrinter();
         }
 
-        if (!ble.characteristic) {
+        if (!ble.device) {
             throw new Error(t('printerNotConnected'));
         }
 
-        if (!ble.device.gatt.connected) {
-            ble.characteristic = await findWritable(await ble.device.gatt.connect());
-        }
-
-        for (let offset = 0; offset < bytes.length; offset += 180) {
-            const chunk = bytes.slice(offset, offset + 180);
-
-            if (ble.characteristic.properties.writeWithoutResponse) {
-                await ble.characteristic.writeValueWithoutResponse(chunk);
-            } else {
-                await ble.characteristic.writeValue(chunk);
-            }
+        try {
+            await writeBleChunks(bytes);
+        } catch (error) {
+            // One retry on a fresh link: a half-dead connection often still reports connected.
+            console.warn('BLE print failed, reconnecting once', error);
+            ble.characteristic = null;
+            ble.device.gatt.disconnect();
+            await writeBleChunks(bytes);
         }
     };
 
@@ -1039,9 +1120,14 @@
         ? `<div class="banner banner--warning" id="offline-banner">${esc(t('offlineSaving', { count: state.pending }))}</div>`
         : '<div id="offline-banner" hidden></div>');
 
+    /** Small red line under the top bar while the BLE printer is not connected. */
+    const printerAlert = () => (printerMode() === 'ble' && !isBleConnected()
+        ? `<div class="printer-alert" id="printer-alert" role="status">🖨 ${esc(t('printerDisconnected'))}</div>`
+        : '<div id="printer-alert" hidden></div>');
+
     /** Updates only the connection indicators, so typing in a form is never interrupted. */
     const renderStatus = () => {
-        [['#status-pill', statusPill], ['#offline-banner', offlineBanner]].forEach(([selector, view]) => {
+        [['#status-pill', statusPill], ['#offline-banner', offlineBanner], ['#printer-alert', printerAlert]].forEach(([selector, view]) => {
             const element = $(selector);
 
             if (element) {
@@ -1057,6 +1143,7 @@
                 <small>${esc(state.lang === 'bn' ? state.master.settings.bridge_name_bn : state.master.settings.bridge_name_en)}</small>
             </div>
             ${statusPill()}
+            ${printerAlert()}
         </header>`;
 
     /** The summary tab follows the "View shift summary" permission of the user's role. */
@@ -1215,7 +1302,10 @@
 
     const printerCard = () => {
         const mode = printerMode();
-        const bleName = ble.device?.name;
+        const bleName = ble.device?.name || '';
+        const bleStatus = !ble.device
+            ? t('printerNotConnected')
+            : t(isBleConnected() ? 'printerConnected' : 'printerReconnecting', { name: bleName });
         const { available } = serverPrinter();
         const printer = activePrinter();
         const paper = layout();
@@ -1242,9 +1332,10 @@
                 ${state.printer.pending ? `<p class="small">⏳ ${esc(t('printerPending'))}</p>` : ''}
                 ${mode === 'rawbt' ? `<p class="muted small">${esc(t('rawbtHelp'))}</p>` : ''}
                 ${mode === 'ble' ? `
-                    <p class="muted small">${esc(t('bleHelp'))}</p>
-                    <p class="small"><strong>${esc(bleName ? t('printerConnected', { name: bleName }) : t('printerNotConnected'))}</strong></p>
-                    <button class="btn btn--ghost" data-action="pair-ble">🔗 ${esc(t('connectPrinter'))}</button>` : ''}
+                    <p class="small"><strong>${esc(bleStatus)}</strong></p>
+                    ${isBleConnected() ? '' : `
+                        <p class="muted small">${esc(t('bleHelp'))}</p>
+                        <button class="btn btn--ghost" data-action="pair-ble">🔗 ${esc(t('connectPrinter'))}</button>`}` : ''}
                 <button class="btn btn--ghost" data-action="test-print">${esc(t('testPrint'))}</button>
             </section>`;
     };
@@ -1555,6 +1646,12 @@
         if (document.visibilityState === 'visible') {
             sync();
             keepScreenOn();
+
+            if (printerMode() === 'ble') {
+                (ble.device ? reconnectBle() : restoreBlePrinter()).catch(() => scheduleBleReconnect());
+            }
+        } else {
+            clearTimeout(ble.retryTimer);
         }
     });
 
