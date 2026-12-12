@@ -30,15 +30,13 @@ final readonly class ReceiptData
 
     public static function fromTransaction(TollTransaction $transaction): self
     {
-        $transaction->loadMissing(['category:id,code,name_en,name_bn', 'operator:id,name', 'booth:id,code,name']);
+        $transaction->loadMissing(['category:id,code,name_en,name_bn']);
 
         $rows = array_filter([
             ['Ticket', $transaction->ticket_no],
             ['Date', $transaction->issued_at->format('d/m/Y h:i:s A')],
-            ['Booth', $transaction->booth->code.' - '.$transaction->booth->name],
             ['Vehicle', $transaction->category->english_name],
             $transaction->plate_number ? ['Plate', $transaction->plate_number] : null,
-            ['Operator', $transaction->operator->name],
             $transaction->status === TransactionStatus::Exempt ? ['Exempt', (string) $transaction->exempt_reason] : null,
         ]);
 

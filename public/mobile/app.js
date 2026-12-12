@@ -774,10 +774,8 @@
             rows: [
                 ['Ticket', ticket.ticket_no],
                 ['Date', `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(hours)}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${d.getHours() < 12 ? 'AM' : 'PM'}`],
-                ['Booth', `${state.master.booth.code} - ${ascii(state.master.booth.name) || state.master.device.code}`],
                 ['Vehicle', englishName(c)],
                 ticket.plate_number ? ['Plate', ticket.plate_number] : null,
-                ['Operator', state.master.user.name],
                 ticket.is_exempt ? ['Exempt', ticket.exempt_reason || ''] : null,
             ].filter((row) => row && ascii(row[1]) !== ''),
             amount: 'Tk ' + Number(ticket.amount).toFixed(2),
