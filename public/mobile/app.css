@@ -63,6 +63,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
     background: #fef2f2; color: var(--danger); font-size: .75rem; font-weight: 600; text-align: center;
 }
 .printer-alert { cursor: pointer; }
+.ble-diagnostics { word-break: break-word; }
+.ble-diagnostics:empty { display: none; }
 .printer-alert--connecting { background: #fefce8; color: #a16207; }
 .topbar__title strong { display: block; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .topbar__title small { display: block; opacity: .85; font-size: .78rem; }

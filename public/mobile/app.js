@@ -96,6 +96,9 @@
             printerRetryIn: 'প্রিন্টার ডিসকানেক্টেড · :seconds সেকেন্ড পর আবার চেষ্টা',
             printerDisconnected: 'প্রিন্টার ডিসকানেক্টেড',
             printerNeedsPairing: 'প্রিন্টার ডিসকানেক্টেড · সেটিংসে "প্রিন্টার যুক্ত করুন" চাপুন',
+            bleWatchOn: 'প্রিন্টারের সংকেত শোনা হচ্ছে — পেলেই যুক্ত হবে',
+            bleWatchUnsupported: 'এই ফোনে প্রিন্টারের সংকেত শোনা যাচ্ছে না, শুধু নির্দিষ্ট সময় পরপর চেষ্টা হবে',
+            bleLastError: 'শেষ ত্রুটি: :error',
             bleUnsupported: 'এই ব্রাউজারে Bluetooth সাপোর্ট নেই। Chrome ব্যবহার করুন বা RawBT বেছে নিন।',
             testPrint: 'টেস্ট প্রিন্ট',
             sync: 'সিঙ্ক',
@@ -187,6 +190,9 @@
             printerRetryIn: 'Printer disconnected · retrying in :seconds s',
             printerDisconnected: 'Printer disconnected',
             printerNeedsPairing: 'Printer disconnected · tap "Connect printer" in Settings',
+            bleWatchOn: "Listening for the printer's signal — will connect as soon as it is heard",
+            bleWatchUnsupported: "This phone can't listen for the printer's signal; retrying on a timer only",
+            bleLastError: 'Last error: :error',
             bleUnsupported: 'This browser has no Bluetooth support. Use Chrome or choose RawBT.',
             testPrint: 'Test print',
             sync: 'Sync',
@@ -841,9 +847,30 @@
     const BLE_CHUNK_BYTES = 100;
     const BLE_CHUNK_PAUSE_MS = 25;
     const BLE_RECONNECT_MAX_MS = 15000;
+    /** Advertisements arrive several times a second; never start attempts closer than this. */
+    const BLE_ADVERT_MIN_GAP_MS = 3000;
 
-    /** retryAt: when the next automatic attempt starts; tick: the countdown refresh. */
-    const ble = { device: null, characteristic: null, connecting: null, retryTimer: null, retryAt: null, tick: null };
+    /**
+     * retryAt / retryDelay: the next automatic attempt and its backoff; tick: the countdown refresh.
+     * watch: aborts the advertisement watch; watchState: 'off' | 'on' | 'unsupported'.
+     * lastError / watchError: Chrome's own messages, shown in Settings for diagnosis.
+     */
+    const ble = {
+        device: null,
+        characteristic: null,
+        connecting: null,
+        lastAttemptAt: 0,
+        retryTimer: null,
+        retryAt: null,
+        retryDelay: 1000,
+        tick: null,
+        watch: null,
+        watchState: 'off',
+        lastError: null,
+        watchError: null,
+    };
+
+    const describeError = (error) => [error?.name, error?.message].filter(Boolean).join(': ') || String(error);
 
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -878,11 +905,17 @@
         }
 
         cancelBleRetry();
+        ble.lastAttemptAt = Date.now();
         ble.connecting = (async () => {
             try {
                 ble.characteristic = await findWritable(await ble.device.gatt.connect());
+                ble.lastError = null;
+                ble.retryDelay = 1000;
                 cancelBleRetry();
                 renderIfSettings();
+            } catch (error) {
+                ble.lastError = describeError(error);
+                throw error;
             } finally {
                 ble.connecting = null;
                 renderBleIndicators();
@@ -899,21 +932,80 @@
         ble.retryTimer = null;
         ble.tick = null;
         ble.retryAt = null;
+        stopWatchingAdvertisements();
     };
 
-    /** Retries in the background with backoff, only while the app is on screen and set to BLE. */
+    const nextBleDelay = () => Math.min(ble.retryDelay * 2, BLE_RECONNECT_MAX_MS);
+
+    /**
+     * Retries in the background with backoff, only while the app is on screen and set to BLE.
+     * Alongside the timer it listens for the printer's advertisements and connects as soon as one
+     * arrives: Chrome's way to reach a remembered device after the app was reopened.
+     */
     const scheduleBleReconnect = (delay = 1000) => {
         cancelBleRetry();
 
         if (ble.device && document.visibilityState === 'visible' && printerMode() === 'ble') {
+            ble.retryDelay = delay;
             ble.retryAt = Date.now() + delay;
             ble.tick = setInterval(renderBleIndicators, 1000);
             ble.retryTimer = setTimeout(() => {
-                reconnectBle().catch(() => scheduleBleReconnect(Math.min(delay * 2, BLE_RECONNECT_MAX_MS)));
+                reconnectBle().catch(() => scheduleBleReconnect(nextBleDelay()));
             }, delay);
+            startWatchingAdvertisements();
         }
 
         renderBleIndicators();
+    };
+
+    const startWatchingAdvertisements = () => {
+        if (ble.watch || !ble.device) {
+            return;
+        }
+
+        if (typeof ble.device.watchAdvertisements !== 'function') {
+            ble.watchState = 'unsupported';
+            ble.watchError = null;
+
+            return;
+        }
+
+        const watch = new AbortController();
+        ble.watch = watch;
+        ble.device.watchAdvertisements({ signal: watch.signal })
+            .then(() => {
+                if (ble.watch === watch) {
+                    ble.watchState = 'on';
+                    ble.watchError = null;
+                    renderBleIndicators();
+                }
+            })
+            .catch((error) => {
+                if (ble.watch === watch) {
+                    ble.watch = null;
+                    ble.watchState = 'unsupported';
+                    ble.watchError = describeError(error);
+                    renderBleIndicators();
+                }
+            });
+    };
+
+    const stopWatchingAdvertisements = () => {
+        ble.watch?.abort();
+        ble.watch = null;
+
+        if (ble.watchState === 'on') {
+            ble.watchState = 'off';
+        }
+    };
+
+    /** The printer is in range and powered: try now instead of waiting for the timer. */
+    const onBleAdvertisement = () => {
+        if (!ble.retryTimer || ble.connecting || Date.now() - ble.lastAttemptAt < BLE_ADVERT_MIN_GAP_MS) {
+            return;
+        }
+
+        reconnectBle().catch(() => scheduleBleReconnect(nextBleDelay()));
     };
 
     /** Chrome drops the link when the app is hidden and the printer may drop it when idle. */
@@ -956,10 +1048,32 @@
         }
     };
 
+    /** Why the printer is not connecting, in Chrome's words; empty while connected. */
+    const bleDiagnostics = () => {
+        if (!ble.device || isBleConnected()) {
+            return '';
+        }
+
+        const lines = [];
+
+        if (ble.watchState === 'on') {
+            lines.push(t('bleWatchOn'));
+        } else if (ble.watchState === 'unsupported') {
+            lines.push(t('bleWatchUnsupported') + (ble.watchError ? ` (${ble.watchError})` : ''));
+        }
+
+        if (ble.lastError) {
+            lines.push(t('bleLastError', { error: ble.lastError }));
+        }
+
+        return lines.map(esc).join('<br>');
+    };
+
     /** Updates the top line and the settings status in place, without re-rendering the screen. */
     const renderBleIndicators = () => {
         const alert = $('#printer-alert');
         const status = $('#ble-status');
+        const diagnostics = $('#ble-diagnostics');
 
         if (alert) {
             alert.outerHTML = printerAlert();
@@ -968,14 +1082,24 @@
         if (status) {
             status.textContent = bleStatusText(true);
         }
+
+        if (diagnostics) {
+            diagnostics.innerHTML = bleDiagnostics();
+        }
     };
 
     const connectBle = async (device) => {
         if (ble.device !== device) {
+            cancelBleRetry();
             ble.device?.removeEventListener('gattserverdisconnected', onBleDisconnected);
+            ble.device?.removeEventListener('advertisementreceived', onBleAdvertisement);
             device.addEventListener('gattserverdisconnected', onBleDisconnected);
+            device.addEventListener('advertisementreceived', onBleAdvertisement);
             ble.device = device;
             ble.characteristic = null;
+            ble.lastError = null;
+            ble.watchState = 'off';
+            ble.watchError = null;
         }
 
         await kvSet('ble_device_id', device.id);
@@ -1043,9 +1167,17 @@
         } catch (error) {
             // One retry on a fresh link: a half-dead connection often still reports connected.
             console.warn('BLE print failed, reconnecting once', error);
+            ble.lastError = describeError(error);
             ble.characteristic = null;
             ble.device.gatt.disconnect();
-            await writeBleChunks(bytes);
+
+            try {
+                await writeBleChunks(bytes);
+            } catch (retryError) {
+                ble.lastError = describeError(retryError);
+                renderBleIndicators();
+                throw retryError;
+            }
         }
     };
 
@@ -1411,6 +1543,7 @@
                 ${mode === 'rawbt' ? `<p class="muted small">${esc(t('rawbtHelp'))}</p>` : ''}
                 ${mode === 'ble' ? `
                     <p class="small"><strong id="ble-status">${esc(bleStatusText(true))}</strong></p>
+                    <p class="muted small ble-diagnostics" id="ble-diagnostics">${bleDiagnostics()}</p>
                     ${isBleConnected() ? '' : `
                         <p class="muted small">${esc(t('bleHelp'))}</p>
                         <button class="btn btn--ghost" data-action="pair-ble">🔗 ${esc(t('connectPrinter'))}</button>`}` : ''}
