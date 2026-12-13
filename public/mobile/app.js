@@ -605,8 +605,22 @@
     };
 
     // ------------------------------------------------------------------ printer setting
-    /** Used until an admin assigns a printer: an 80mm roll, 48 characters per line. */
-    const DEFAULT_LAYOUT = { paper_width: 80, chars_per_line: 48, auto_cut: true, print_qr: true };
+    /**
+     * Used until an admin assigns a printer: an 80mm roll, 48 characters per line, 3 blank lines
+     * after the receipt and 3mm page padding. Also fills in what an older cached printer lacks.
+     */
+    const DEFAULT_LAYOUT = {
+        paper_width: 80,
+        chars_per_line: 48,
+        feed_top: 0,
+        feed_bottom: 3,
+        padding_top: 3,
+        padding_bottom: 3,
+        padding_left: 3,
+        padding_right: 3,
+        auto_cut: true,
+        print_qr: true,
+    };
     const CONNECTIONS = [['ble', 'modeBle'], ['rawbt', 'modeRawbt'], ['browser', 'modeBrowser'], ['none', 'modeNone']];
 
     /** What the server says (App\Models\MobileDevice::printerSettings). */
@@ -619,7 +633,10 @@
         return serverPrinter().available.find((p) => p.id === id) || null;
     };
 
-    const layout = () => activePrinter() || DEFAULT_LAYOUT;
+    const layout = () => ({ ...DEFAULT_LAYOUT, ...activePrinter() });
+
+    /** A layout value as a whole number between 0 and max. */
+    const spacing = (value, max) => Math.min(max, Math.max(0, Math.round(Number(value) || 0)));
 
     /** Phone's own connection, else the printer's, else the last one chosen on this phone (BLE by default). */
     const printerMode = () => (state.printer.pending ? state.printer.connection : serverPrinter().connection)
@@ -693,6 +710,7 @@
             this.wide = this.width >= 42;
             this.bytes = [0x1b, 0x40];
             this.lines = [];
+            this.feed(spacing(paper.feed_top, 255));
         }
 
         raw(...bytes) {
@@ -755,8 +773,16 @@
                 .raw(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
         }
 
+        /** ESC d n: prints and feeds n blank lines. */
+        feed(lines) {
+            return lines > 0 ? this.raw(0x1b, 0x64, lines) : this;
+        }
+
+        /** Blank lines after the receipt, then a partial cut (GS V 66 0) when the printer cuts. */
         feedAndCut() {
-            return this.paper.auto_cut ? this.raw(0x1b, 0x64, 0x03, 0x1d, 0x56, 0x42, 0x00) : this.raw(0x1b, 0x64, 0x05);
+            this.feed(spacing(this.paper.feed_bottom, 255));
+
+            return this.paper.auto_cut ? this.raw(0x1d, 0x56, 0x42, 0x00) : this;
         }
 
         /** The receipt amount: double height, and double width too on wide paper. */
@@ -1188,7 +1214,7 @@
         window.location.href = 'intent:base64,' + btoa(binary) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
     };
 
-    /** Sizes the printed page to the printer's paper width. */
+    /** Sizes the printed page to the printer's paper width and pads it as the printer is set up. */
     const browserPrint = (html) => {
         let style = $('#print-page-style');
 
@@ -1198,8 +1224,10 @@
             document.head.appendChild(style);
         }
 
-        const width = Number(layout().paper_width) || DEFAULT_LAYOUT.paper_width;
-        style.textContent = `@media print { @page { size: ${width}mm auto; margin: 0; } .print-area { width: ${width}mm; } }`;
+        const paper = layout();
+        const width = Number(paper.paper_width) || DEFAULT_LAYOUT.paper_width;
+        const padding = ['padding_top', 'padding_right', 'padding_bottom', 'padding_left'].map((key) => `${spacing(paper[key], 20)}mm`).join(' ');
+        style.textContent = `@media print { @page { size: ${width}mm auto; margin: 0; } .print-area { width: ${width}mm; padding: ${padding}; } }`;
         $('#print-area').innerHTML = html;
         window.print();
     };

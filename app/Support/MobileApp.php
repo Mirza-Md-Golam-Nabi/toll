@@ -9,5 +9,5 @@ namespace App\Support;
  */
 final class MobileApp
 {
-    public const VERSION = '1.2.5';
+    public const VERSION = '1.2.6';
 }

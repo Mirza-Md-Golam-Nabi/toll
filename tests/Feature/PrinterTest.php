@@ -51,7 +51,10 @@ it('sends the phone its printer and every active printer of its booth', function
         ->and($printer['connection'])->toBeNull()
         ->and($printer['updated_at'])->toBe($this->device->printer_updated_at->toDateTimeString())
         ->and($printer['available'])->toBe([$counterOne->fresh()->profile(), $counterTwo->fresh()->profile()])
-        ->and($printer['available'][0])->toMatchArray(['connection' => 'ble', 'address' => 'BT-P1', 'paper_width' => 80, 'chars_per_line' => 48])
+        ->and($printer['available'][0])->toMatchArray([
+            'connection' => 'ble', 'address' => 'BT-P1', 'paper_width' => 80, 'chars_per_line' => 48,
+            'feed_top' => 0, 'feed_bottom' => 3, 'padding_top' => 3, 'padding_bottom' => 3, 'padding_left' => 3, 'padding_right' => 3,
+        ])
         ->and($printer['available'][1])->toMatchArray(['connection' => 'rawbt', 'paper_width' => 58, 'chars_per_line' => 32]);
 });
 
@@ -134,6 +137,23 @@ it('gives the admin\'s new printer connection priority over the phones\' own cho
         ->and($device->printer_updated_at->isAfter($before))->toBeTrue();
 });
 
+it('refuses blank space outside 0 to 20', function (string $field, int $value) {
+    $this->actingAs($this->setup->manager);
+
+    Livewire::test(ManagePrinters::class)
+        ->callAction('create', data: [
+            'booth_id' => $this->setup->booth->id,
+            'name' => 'P1',
+            'connection_type' => PrinterConnection::Ble->value,
+            $field => $value,
+        ])
+        ->assertHasFormErrors([$field]);
+})->with([
+    'negative feed' => ['feed_top', -1],
+    'too many lines' => ['feed_bottom', 21],
+    'too much padding' => ['padding_left', 21],
+]);
+
 it('lets managers add printers and assign them to phones, but not operators', function () {
     $this->actingAs($this->setup->manager)->get(PrinterResource::getUrl())->assertOk();
 
@@ -144,12 +164,21 @@ it('lets managers add printers and assign them to phones, but not operators', fu
             'connection_type' => PrinterConnection::Ble->value,
             'paper_width' => 58,
             'chars_per_line' => 32,
+            'feed_top' => 1,
+            'feed_bottom' => 5,
+            'padding_top' => 2,
+            'padding_bottom' => 6,
+            'padding_left' => 0,
+            'padding_right' => 4,
         ])
         ->assertHasNoFormErrors();
 
     $printer = Printer::query()->sole();
 
-    expect($printer)->paper_width->toBe(58)->chars_per_line->toBe(32)->connection_type->toBe(PrinterConnection::Ble);
+    expect($printer)->paper_width->toBe(58)->chars_per_line->toBe(32)->connection_type->toBe(PrinterConnection::Ble)
+        ->and($printer->profile())->toMatchArray([
+            'feed_top' => 1, 'feed_bottom' => 5, 'padding_top' => 2, 'padding_bottom' => 6, 'padding_left' => 0, 'padding_right' => 4,
+        ]);
 
     Livewire::test(ManageMobileDevices::class)
         ->callAction(TestAction::make('edit')->table($this->device), data: ['printer_id' => $printer->id])

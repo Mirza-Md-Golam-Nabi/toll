@@ -29,6 +29,14 @@ return [
         // Phones use the printer set up on the Printers page instead.
         'paper_width' => (int) env('TOLL_PRINTER_PAPER', 80),
         'chars_per_line' => (int) env('TOLL_PRINTER_CHARS', 48),
+        // Blank lines fed before and after the receipt (escpos driver).
+        'feed_top' => (int) env('TOLL_PRINTER_FEED_TOP', 0),
+        'feed_bottom' => (int) env('TOLL_PRINTER_FEED_BOTTOM', 2),
+        // Page padding in mm around the receipt (browser driver).
+        'padding_top' => (int) env('TOLL_PRINTER_PADDING_TOP', 3),
+        'padding_bottom' => (int) env('TOLL_PRINTER_PADDING_BOTTOM', 6),
+        'padding_left' => (int) env('TOLL_PRINTER_PADDING_LEFT', 3),
+        'padding_right' => (int) env('TOLL_PRINTER_PADDING_RIGHT', 3),
     ],
 
     /* Editable from the Settings page; these are the fallbacks. */

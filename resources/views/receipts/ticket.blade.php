@@ -7,7 +7,7 @@
         @page { size: {{ $paperWidth }}mm auto; margin: 0; }
         * { box-sizing: border-box; }
         body {
-            width: {{ $paperWidth }}mm; margin: 0; padding: 3mm 3mm 6mm;
+            width: {{ $paperWidth }}mm; margin: 0; padding: {{ $padding }};
             font-family: 'Courier New', ui-monospace, monospace; font-size: 11px; color: #000;
         }
         .center { text-align: center; }

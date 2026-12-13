@@ -17,6 +17,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -85,10 +86,41 @@ class PrinterResource extends Resource
                     ->default(Printer::DEFAULT_CHARS_PER_LINE)
                     ->required()
                     ->helperText(__('Filled in from the paper width (58 mm = 32, 80 mm = 48). Change it only if the receipt lines wrap or look short.')),
+                Fieldset::make(__('Blank lines (thermal print)'))
+                    ->columns(2)
+                    ->columnSpanFull()
+                    ->schema([
+                        self::spaceInput('feed_top', 'Before the receipt', Printer::DEFAULT_FEED_TOP, 'lines'),
+                        self::spaceInput('feed_bottom', 'After the receipt', Printer::DEFAULT_FEED_BOTTOM, 'lines')
+                            ->helperText(__('Fed before the paper is cut or torn off.')),
+                    ]),
+                Fieldset::make(__('Page padding (browser print)'))
+                    ->columns(['default' => 2, 'md' => 4])
+                    ->columnSpanFull()
+                    ->schema([
+                        self::spaceInput('padding_top', 'Top', Printer::DEFAULT_PADDING, 'mm'),
+                        self::spaceInput('padding_bottom', 'Bottom', Printer::DEFAULT_PADDING, 'mm'),
+                        self::spaceInput('padding_left', 'Left', Printer::DEFAULT_PADDING, 'mm'),
+                        self::spaceInput('padding_right', 'Right', Printer::DEFAULT_PADDING, 'mm'),
+                    ]),
                 Toggle::make('auto_cut')->label('Cut paper after each receipt')->default(true),
                 Toggle::make('print_qr')->label('Print QR code')->default(true),
                 Fields::active(),
             ]);
+    }
+
+    /** A whole number of blank lines or mm around the receipt, 0 to 20. */
+    private static function spaceInput(string $name, string $label, int $default, string $unit): TextInput
+    {
+        return TextInput::make($name)
+            ->label($label)
+            ->numeric()
+            ->integer()
+            ->minValue(0)
+            ->maxValue(20)
+            ->suffix(__($unit))
+            ->default($default)
+            ->required();
     }
 
     public static function table(Table $table): Table

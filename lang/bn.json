@@ -297,5 +297,15 @@
     "Phones cannot reach LAN / WiFi printers directly; choose RawBT for them.": "ফোন সরাসরি LAN / WiFi প্রিন্টারে প্রিন্ট পাঠাতে পারে না; সেগুলোর জন্য RawBT বেছে নিন।",
     "Shown on the phone so the operator connects to the right printer.": "ফোনে দেখানো হবে, যাতে অপারেটর সঠিক প্রিন্টারের সাথে যুক্ত হন।",
     "Standard rolls: 58 or 80 mm.": "সাধারণ রোল: 58 বা 80 mm।",
-    "Filled in from the paper width (58 mm = 32, 80 mm = 48). Change it only if the receipt lines wrap or look short.": "কাগজের চওড়া থেকে নিজে বসে যায় (58 mm = 32, 80 mm = 48)। রসিদের লাইন ভেঙে গেলে বা ছোট দেখালে তবেই বদলান।"
+    "Filled in from the paper width (58 mm = 32, 80 mm = 48). Change it only if the receipt lines wrap or look short.": "কাগজের চওড়া থেকে নিজে বসে যায় (58 mm = 32, 80 mm = 48)। রসিদের লাইন ভেঙে গেলে বা ছোট দেখালে তবেই বদলান।",
+    "Blank lines (thermal print)": "ফাঁকা লাইন (থার্মাল প্রিন্ট)",
+    "Before the receipt": "রসিদের আগে",
+    "After the receipt": "রসিদের পরে",
+    "Fed before the paper is cut or torn off.": "কাগজ কাটা বা ছেঁড়ার আগে এই কয়টি লাইন ফাঁকা যাবে।",
+    "Page padding (browser print)": "পেজের চারপাশে ফাঁকা (ব্রাউজার প্রিন্ট)",
+    "Top": "উপরে",
+    "Bottom": "নিচে",
+    "Left": "বামে",
+    "Right": "ডানে",
+    "lines": "লাইন"
 }

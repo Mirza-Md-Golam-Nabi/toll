@@ -48,6 +48,7 @@ class ReceiptPrinter
     {
         $width = (int) config('toll.printer.chars_per_line');
 
+        $this->feed($printer, (int) config('toll.printer.feed_top'));
         $printer->setJustification(Printer::JUSTIFY_CENTER);
         $printer->selectPrintMode(Printer::MODE_EMPHASIZED);
         $printer->text($receipt->title."\n");
@@ -79,8 +80,16 @@ class ReceiptPrinter
             $printer->text('Helpline: '.$receipt->helpline."\n");
         }
 
-        $printer->feed(2);
+        $this->feed($printer, (int) config('toll.printer.feed_bottom'));
         $printer->cut();
+    }
+
+    /** Feeds blank lines; 0 feeds none (the library refuses 0). */
+    private function feed(Printer $printer, int $lines): void
+    {
+        if ($lines > 0) {
+            $printer->feed(min($lines, 255));
+        }
     }
 
     /** "Label: ........ value" padded to the paper width. */

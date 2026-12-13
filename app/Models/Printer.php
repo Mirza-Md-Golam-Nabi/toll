@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * characters per line, and print through its connection unless the phone overrides it.
  * (The column is `connection_type` because Eloquent models already use `$connection`.)
  */
-#[Fillable(['booth_id', 'name', 'connection_type', 'address', 'paper_width', 'chars_per_line', 'auto_cut', 'print_qr', 'is_active'])]
+#[Fillable(['booth_id', 'name', 'connection_type', 'address', 'paper_width', 'chars_per_line', 'feed_top', 'feed_bottom', 'padding_top', 'padding_bottom', 'padding_left', 'padding_right', 'auto_cut', 'print_qr', 'is_active'])]
 class Printer extends Model
 {
     /** @use HasFactory<PrinterFactory> */
@@ -27,12 +27,27 @@ class Printer extends Model
 
     public const DEFAULT_CHARS_PER_LINE = 48;
 
+    /** Blank lines fed before a receipt (ESC/POS). */
+    public const DEFAULT_FEED_TOP = 0;
+
+    /** Blank lines fed after a receipt, before it is cut or torn off (ESC/POS). */
+    public const DEFAULT_FEED_BOTTOM = 3;
+
+    /** Page padding on each side in mm (browser print). */
+    public const DEFAULT_PADDING = 3;
+
     protected function casts(): array
     {
         return [
             'connection_type' => PrinterConnection::class,
             'paper_width' => 'integer',
             'chars_per_line' => 'integer',
+            'feed_top' => 'integer',
+            'feed_bottom' => 'integer',
+            'padding_top' => 'integer',
+            'padding_bottom' => 'integer',
+            'padding_left' => 'integer',
+            'padding_right' => 'integer',
             'auto_cut' => 'boolean',
             'print_qr' => 'boolean',
             'is_active' => 'boolean',
@@ -75,7 +90,7 @@ class Printer extends Model
     /**
      * Layout of the printer as the phone app uses it.
      *
-     * @return array{id: int, name: string, connection: string, address: ?string, paper_width: int, chars_per_line: int, auto_cut: bool, print_qr: bool}
+     * @return array{id: int, name: string, connection: string, address: ?string, paper_width: int, chars_per_line: int, feed_top: int, feed_bottom: int, padding_top: int, padding_bottom: int, padding_left: int, padding_right: int, auto_cut: bool, print_qr: bool}
      */
     public function profile(): array
     {
@@ -86,6 +101,12 @@ class Printer extends Model
             'address' => $this->address,
             'paper_width' => $this->paper_width,
             'chars_per_line' => $this->chars_per_line,
+            'feed_top' => $this->feed_top,
+            'feed_bottom' => $this->feed_bottom,
+            'padding_top' => $this->padding_top,
+            'padding_bottom' => $this->padding_bottom,
+            'padding_left' => $this->padding_left,
+            'padding_right' => $this->padding_right,
             'auto_cut' => $this->auto_cut,
             'print_qr' => $this->print_qr,
         ];

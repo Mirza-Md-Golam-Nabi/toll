@@ -19,6 +19,9 @@ class ReceiptController extends Controller
         return view('receipts.ticket', [
             'receipt' => ReceiptData::fromTransaction($transaction),
             'paperWidth' => (int) config('toll.printer.paper_width'),
+            'padding' => collect(['top', 'right', 'bottom', 'left'])
+                ->map(fn (string $side): string => max(0, (int) config("toll.printer.padding_{$side}")).'mm')
+                ->implode(' '),
         ]);
     }
 }
