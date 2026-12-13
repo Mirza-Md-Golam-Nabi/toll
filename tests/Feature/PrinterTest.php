@@ -188,3 +188,14 @@ it('lets managers add printers and assign them to phones, but not operators', fu
 
     $this->actingAs($this->setup->operator)->get(PrinterResource::getUrl())->assertForbidden();
 });
+
+it('saves an edited printer without its booth being changed', function () {
+    $printer = Printer::factory()->create(['booth_id' => $this->setup->booth->id, 'name' => 'P1']);
+    $this->actingAs($this->setup->manager);
+
+    Livewire::test(ManagePrinters::class)
+        ->callAction(TestAction::make('edit')->table($printer), data: ['name' => 'P1 - Counter 1', 'feed_bottom' => 5])
+        ->assertHasNoFormErrors();
+
+    expect($printer->fresh())->name->toBe('P1 - Counter 1')->feed_bottom->toBe(5)->booth_id->toBe($this->setup->booth->id);
+});

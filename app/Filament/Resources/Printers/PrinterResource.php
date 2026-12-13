@@ -126,7 +126,7 @@ class PrinterResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with('booth:id,code')->withCount('mobileDevices'))
+            ->modifyQueryUsing(fn ($query) => $query->with('booth:id,code,name')->withCount('mobileDevices'))
             ->defaultSort('name')
             ->columns([
                 TextColumn::make('booth.code')->label('Booth')->badge()->color('primary')->sortable(),
