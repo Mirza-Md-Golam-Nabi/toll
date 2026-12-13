@@ -10,12 +10,16 @@ use App\Filament\Resources\AuditLogs\AuditLogResource;
 use App\Filament\Resources\Booths\BoothResource;
 use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Shifts\ShiftResource;
+use App\Filament\Resources\ShiftSessions\Pages\ListShiftSessions;
+use App\Filament\Resources\ShiftSessions\Pages\ViewShiftSession;
 use App\Filament\Resources\ShiftSessions\ShiftSessionResource;
+use App\Filament\Resources\TollTransactions\Pages\ListTollTransactions;
 use App\Filament\Resources\TollTransactions\TollTransactionResource;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Resources\VehicleCategories\VehicleCategoryResource;
 use App\Filament\Resources\Vehicles\VehicleResource;
 use App\Models\Role;
+use App\Models\ShiftSession;
 use App\Models\TollTransaction;
 use App\Models\User;
 use App\Models\VehicleCategory;
@@ -62,6 +66,16 @@ it('keeps operators out of management screens', function () {
     $this->get(UserResource::getUrl())->assertForbidden();
     $this->get(Reports::getUrl())->assertForbidden();
     $this->get(TollCollection::getUrl())->assertOk();
+});
+
+it('hides the collection reports and the audit trail from the plaza manager', function () {
+    $this->actingAs(User::factory()->manager()->create());
+
+    expect(Reports::canAccess())->toBeFalse()
+        ->and(AuditLogResource::canAccess())->toBeFalse();
+
+    $this->get(Reports::getUrl())->assertForbidden();
+    $this->get(AuditLogResource::getUrl())->assertForbidden();
 });
 
 it('issues a ticket from the collection screen', function () {
@@ -111,6 +125,27 @@ it('lets the super admin choose which roles see the ticket and shift session men
 
     expect($ticket->shiftSession->fresh()->isOpen())->toBeFalse();
 });
+
+it('hides ticket totals and the shift cash reconciliation from the plaza manager', function (bool $isSuperAdmin) {
+    $session = ShiftSession::query()->first();
+    $this->actingAs($isSuperAdmin ? User::factory()->superAdmin()->create() : User::factory()->manager()->create());
+
+    $tickets = Livewire::test(ListTollTransactions::class);
+    expect($tickets->instance()->getTable()->getColumn('amount')->getSummarizers())->toHaveCount($isSuperAdmin ? 1 : 0);
+
+    $sessions = Livewire::test(ListShiftSessions::class)->assertTableColumnVisible('declared_cash');
+    foreach (['transaction_count', 'expected_cash', 'cash_difference'] as $column) {
+        $isSuperAdmin ? $sessions->assertTableColumnVisible($column) : $sessions->assertTableColumnHidden($column);
+    }
+
+    $page = $this->get(ShiftSessionResource::getUrl('view', ['record' => $session]))->assertOk()->assertSee(__('Declared cash'));
+    foreach ([__('Cash reconciliation'), __('Opening cash'), __('Expected cash'), __('Difference')] as $text) {
+        $isSuperAdmin ? $page->assertSee($text) : $page->assertDontSee($text);
+    }
+
+    $close = Livewire::test(ViewShiftSession::class, ['record' => $session->getRouteKey()])->mountAction('closeShift');
+    $isSuperAdmin ? $close->assertSee(__('Expected cash')) : $close->assertDontSee(__('Expected cash'));
+})->with(['super admin' => true, 'plaza manager' => false]);
 
 it('redirects to the home page after signing out of the panel', function () {
     $this->actingAs(User::factory()->superAdmin()->create())

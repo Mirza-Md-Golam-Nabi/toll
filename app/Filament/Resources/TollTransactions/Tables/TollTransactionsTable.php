@@ -33,7 +33,7 @@ class TollTransactionsTable
                 Columns::dateTime('issued_at', 'Issued at'),
                 Columns::category(),
                 TextColumn::make('plate_number')->label('Plate number')->searchable()->fontFamily('mono')->placeholder('—'),
-                Columns::money('amount', 'Amount', summarize: true),
+                Columns::money('amount', 'Amount', summarize: Toll::userCan(Permission::ViewCollectionTotals)),
                 Columns::badge('status', 'Status'),
                 TextColumn::make('operator.name')->label('Operator')->toggleable(),
                 TextColumn::make('booth.code')->label('Booth')->badge()->color('gray')->toggleable(isToggledHiddenByDefault: true),

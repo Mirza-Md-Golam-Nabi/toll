@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\ShiftSessions\Schemas;
 
+use App\Enums\Permission;
 use App\Support\Money;
+use App\Support\Toll;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -15,6 +17,8 @@ class ShiftSessionInfolist
             ->label($label)
             ->formatStateUsing(fn ($state): string => Money::format($state))
             ->placeholder('—');
+
+        $canViewTotals = Toll::userCan(Permission::ViewCollectionTotals);
 
         return $schema
             ->columns(2)
@@ -29,16 +33,17 @@ class ShiftSessionInfolist
                         TextEntry::make('opened_at')->label('Opened at')->dateTime('d M Y, h:i A'),
                         TextEntry::make('closed_at')->label('Closed at')->dateTime('d M Y, h:i A')->placeholder('—'),
                     ]),
-                Section::make(__('Cash reconciliation'))
+                Section::make($canViewTotals ? __('Cash reconciliation') : __('Cash'))
                     ->columns(2)
                     ->components([
-                        $money('opening_cash', 'Opening cash'),
-                        TextEntry::make('transaction_count')->label('Vehicles')->placeholder('—'),
-                        $money('expected_cash', 'Expected cash'),
+                        $money('opening_cash', 'Opening cash')->visible($canViewTotals),
+                        TextEntry::make('transaction_count')->label('Vehicles')->placeholder('—')->visible($canViewTotals),
+                        $money('expected_cash', 'Expected cash')->visible($canViewTotals),
                         $money('declared_cash', 'Declared cash'),
                         $money('cash_difference', 'Difference')
                             ->color(fn ($state): string => (float) $state < 0 ? 'danger' : ((float) $state > 0 ? 'warning' : 'success'))
-                            ->weight('bold'),
+                            ->weight('bold')
+                            ->visible($canViewTotals),
                         TextEntry::make('notes')->label('Notes')->placeholder('—'),
                     ]),
             ]);

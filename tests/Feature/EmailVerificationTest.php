@@ -44,7 +44,7 @@ it('adds an email from the profile as unverified', function () {
 });
 
 it('verifies the email with the emailed code', function () {
-    $user = User::factory()->manager()->create(['email' => 'manager@example.com']);
+    $user = User::factory()->superAdmin()->create(['email' => 'admin@example.com']);
     $this->actingAs($user);
 
     $page = Livewire::test(EditProfile::class)->mountFormComponentAction('email', 'verifyEmail');
@@ -71,7 +71,7 @@ it('rejects a wrong code', function () {
 });
 
 it('resets verification when the email changes', function () {
-    $user = User::factory()->manager()->withEmail()->create();
+    $user = User::factory()->superAdmin()->withEmail()->create();
 
     $user->update(['email' => 'new@example.com']);
 
@@ -79,9 +79,10 @@ it('resets verification when the email changes', function () {
         ->and(User::query()->reportRecipients()->exists())->toBeFalse();
 });
 
-it('only sends reports to verified admins and managers', function () {
-    User::factory()->manager()->withEmail(verified: false)->create();
-    User::factory()->manager()->create(['email' => null]);
+it('only sends reports to verified users whose role may view reports', function () {
+    User::factory()->superAdmin()->withEmail(verified: false)->create();
+    User::factory()->superAdmin()->create(['email' => null]);
+    User::factory()->manager()->withEmail()->create();
     User::factory()->operator()->withEmail()->create();
     $verified = User::factory()->superAdmin()->withEmail()->create();
 

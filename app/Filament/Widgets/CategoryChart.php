@@ -2,14 +2,14 @@
 
 namespace App\Filament\Widgets;
 
-use App\Filament\Widgets\Concerns\VisibleToManagers;
+use App\Filament\Widgets\Concerns\VisibleWithCollectionSummary;
 use App\Services\Reports\ReportFilters;
 use App\Services\Reports\ReportService;
 use Filament\Widgets\ChartWidget;
 
 class CategoryChart extends ChartWidget
 {
-    use VisibleToManagers;
+    use VisibleWithCollectionSummary;
 
     protected static ?int $sort = 3;
 

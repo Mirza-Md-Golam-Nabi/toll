@@ -2,6 +2,7 @@
 
 namespace App\Filament\Actions;
 
+use App\Enums\Permission;
 use App\Filament\Support\Feedback;
 use App\Filament\Support\Fields;
 use App\Models\Shift;
@@ -9,6 +10,7 @@ use App\Models\ShiftSession;
 use App\Models\User;
 use App\Services\ShiftService;
 use App\Support\Money;
+use App\Support\Toll;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -57,7 +59,11 @@ final class ShiftActions
             ->color('danger')
             ->authorize('close')
             ->modalWidth('md')
-            ->modalDescription(function (ShiftSession $record): string {
+            ->modalDescription(function (ShiftSession $record): ?string {
+                if (! Toll::userCan(Permission::ViewCollectionTotals)) {
+                    return null;
+                }
+
                 $summary = app(ShiftService::class)->summary($record);
                 $expected = (float) $record->opening_cash + $summary['revenue'];
 

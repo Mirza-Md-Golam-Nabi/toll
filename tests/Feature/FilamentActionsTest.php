@@ -9,6 +9,7 @@ use App\Filament\Widgets\LatestTickets;
 use App\Filament\Widgets\RevenueChart;
 use App\Filament\Widgets\TollStatsOverview;
 use App\Models\ShiftSession;
+use App\Models\User;
 use App\Services\TollTransactionService;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
@@ -17,12 +18,12 @@ beforeEach(function () {
     $this->setup = tollSetup();
 });
 
-it('renders every dashboard widget for managers', function (string $widget) {
+it('renders every dashboard widget for the super admin', function (string $widget) {
     openShift($this->setup);
     app(TollTransactionService::class)->issue($this->setup->operator, $this->setup->car);
     app(TollTransactionService::class)->issue($this->setup->operator, $this->setup->car);
 
-    $this->actingAs($this->setup->manager);
+    $this->actingAs(User::factory()->superAdmin()->create());
 
     Livewire::test($widget)->assertOk();
 })->with([TollStatsOverview::class, RevenueChart::class, CategoryChart::class, LatestTickets::class]);

@@ -9,6 +9,8 @@ use App\Filament\Pages\TollCollection;
 use App\Filament\Resources\Roles\Pages\EditRole;
 use App\Filament\Resources\Roles\RoleResource;
 use App\Filament\Resources\Users\UserResource;
+use App\Filament\Widgets\CategoryChart;
+use App\Filament\Widgets\LatestTickets;
 use App\Filament\Widgets\RevenueChart;
 use App\Filament\Widgets\TollStatsOverview;
 use App\Models\AuditLog;
@@ -30,8 +32,12 @@ it('installs the three roles with the defaults the app had before', function () 
 
     expect(Role::query()->pluck('name')->sort()->values()->all())->toBe(['booth_operator', 'plaza_manager', 'super_admin'])
         ->and($service->permissionsOf(UserRole::SuperAdmin))->toBe(Permission::cases())
-        ->and($service->permissionsOf(UserRole::BoothOperator))->toBe([Permission::CollectToll, Permission::ViewShiftSummary, Permission::ViewTollTransactions, Permission::ViewShiftSessions])
-        ->and(UserRole::PlazaManager->hasPermission(Permission::ViewReports))->toBeTrue()
+        ->and($service->permissionsOf(UserRole::BoothOperator))->toBe([Permission::CollectToll, Permission::ViewShiftSummary, Permission::ViewTollTransactions, Permission::ViewShiftSessions, Permission::ViewCollectionTotals])
+        ->and(UserRole::PlazaManager->hasPermission(Permission::ApproveOverrides))->toBeTrue()
+        ->and(UserRole::PlazaManager->hasPermission(Permission::ViewReports))->toBeFalse()
+        ->and(UserRole::PlazaManager->hasPermission(Permission::ViewAuditLogs))->toBeFalse()
+        ->and(UserRole::PlazaManager->hasPermission(Permission::ViewCollectionSummary))->toBeFalse()
+        ->and(UserRole::PlazaManager->hasPermission(Permission::ViewCollectionTotals))->toBeFalse()
         ->and(UserRole::PlazaManager->hasPermission(Permission::ManageUsers))->toBeFalse();
 });
 
@@ -133,6 +139,7 @@ it('ships role permissions to booths and applies them there', function () {
             Permission::ViewShiftSummary->value,
             Permission::ViewTollTransactions->value,
             Permission::ViewShiftSessions->value,
+            Permission::ViewCollectionTotals->value,
         ],
     ]);
 
@@ -147,23 +154,29 @@ it('lets the super admin choose which roles see the dashboard collection summary
     $manager = User::factory()->manager()->create();
 
     $this->actingAs($manager);
-    expect(TollStatsOverview::canView())->toBeTrue();
+    expect(TollStatsOverview::canView())->toBeFalse()
+        ->and(RevenueChart::canView())->toBeFalse()
+        ->and(CategoryChart::canView())->toBeFalse()
+        ->and(LatestTickets::canView())->toBeTrue();
+    $this->get(Dashboard::getUrl())->assertOk();
 
     $this->actingAs($operator);
     expect(TollStatsOverview::canView())->toBeFalse();
     $this->get(Dashboard::getUrl())->assertRedirect(TollCollection::getUrl());
 
     app(RolePermissionService::class)->update(UserRole::BoothOperator, [Permission::CollectToll, Permission::ViewCollectionSummary]);
-    app(RolePermissionService::class)->update(UserRole::PlazaManager, [Permission::ViewDashboardStats]);
+    app(RolePermissionService::class)->update(UserRole::PlazaManager, [Permission::ViewCollectionSummary]);
 
     $this->actingAs($operator->fresh());
     expect(TollStatsOverview::canView())->toBeTrue()
-        ->and(RevenueChart::canView())->toBeFalse();
+        ->and(RevenueChart::canView())->toBeTrue()
+        ->and(LatestTickets::canView())->toBeFalse();
     $this->get(Dashboard::getUrl())->assertOk();
 
     $this->actingAs($manager->fresh());
-    expect(TollStatsOverview::canView())->toBeFalse()
-        ->and(RevenueChart::canView())->toBeTrue();
+    expect(TollStatsOverview::canView())->toBeTrue()
+        ->and(CategoryChart::canView())->toBeTrue()
+        ->and(LatestTickets::canView())->toBeFalse();
 });
 
 it('lets the super admin choose which roles see the shift summary on the collection screen', function () {
