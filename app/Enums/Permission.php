@@ -20,6 +20,8 @@ enum Permission: string implements HasLabel
     case ViewShiftSessions = 'records.view_shift_sessions';
     case ViewAllRecords = 'records.view_all';
     case ViewCollectionTotals = 'records.view_totals';
+    case RecordShiftCash = 'records.record_shift_cash';
+    case ViewCashDifference = 'records.view_cash_difference';
     case ApproveOverrides = 'overrides.approve';
     case ViewCollectionSummary = 'dashboard.view_collection_summary';
     case ViewDashboardStats = 'dashboard.view_stats';
@@ -81,6 +83,7 @@ enum Permission: string implements HasLabel
         return match ($this) {
             self::CollectToll, self::ViewShiftSummary, self::ViewTollTransactions, self::ViewShiftSessions => [UserRole::PlazaManager, UserRole::BoothOperator],
             self::ViewCollectionTotals => [UserRole::BoothOperator],
+            self::ViewCashDifference => [],
             self::ViewCollectionSummary, self::ViewReports, self::ViewAuditLogs, self::ManageBooths, self::ViewUsers, self::ManageUsers, self::ManageSettings => [],
             default => [UserRole::PlazaManager],
         };

@@ -69,7 +69,7 @@ function tollSetup(): object
 }
 
 /** Opens a shift for the operator through the real service. */
-function openShift(object $setup, float $openingCash = 0): ShiftSession
+function openShift(object $setup): ShiftSession
 {
-    return app(ShiftService::class)->open($setup->operator, $setup->shift, $openingCash);
+    return app(ShiftService::class)->open($setup->operator, $setup->shift);
 }

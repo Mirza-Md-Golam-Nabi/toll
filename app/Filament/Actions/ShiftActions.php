@@ -2,25 +2,24 @@
 
 namespace App\Filament\Actions;
 
-use App\Enums\Permission;
 use App\Filament\Support\Feedback;
 use App\Filament\Support\Fields;
 use App\Models\Shift;
 use App\Models\ShiftSession;
 use App\Models\User;
 use App\Services\ShiftService;
-use App\Support\Money;
-use App\Support\Toll;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Support\Icons\Heroicon;
 
 /**
- * Open / close shift actions shared by the collection screen and the shift sessions list.
+ * Open / close shift actions shared by the collection screen and the shift sessions list, and the
+ * action a manager uses to enter the cash collected from a closed shift.
  */
 final class ShiftActions
 {
+    /** Every shift starts with no opening cash, so the operator only picks the shift. */
     public static function open(): Action
     {
         return Action::make('openShift')
@@ -38,19 +37,15 @@ final class ShiftActions
                     ->default(fn () => app(ShiftService::class)->detectShift()?->id)
                     ->required()
                     ->native(false),
-                Fields::money('opening_cash', 'Opening cash (change in drawer)')->default(0),
             ])
             ->action(fn (array $data, Action $action) => Feedback::attempt(
-                fn () => app(ShiftService::class)->open(
-                    auth()->user(),
-                    Shift::query()->findOrFail($data['shift_id']),
-                    $data['opening_cash'] ?? 0,
-                ),
+                fn () => app(ShiftService::class)->open(auth()->user(), Shift::query()->findOrFail($data['shift_id'])),
                 __('Shift opened. You can start collecting.'),
                 $action,
             ));
     }
 
+    /** Closing asks for nothing: the collected cash is entered afterwards with recordCash(). */
     public static function close(): Action
     {
         return Action::make('closeShift')
@@ -58,32 +53,48 @@ final class ShiftActions
             ->icon(Heroicon::OutlinedStopCircle)
             ->color('danger')
             ->authorize('close')
+            ->requiresConfirmation()
+            ->modalDescription(__('Close the shift? No more tickets can be issued in it.'))
+            ->action(fn (ShiftSession $record, Action $action) => Feedback::attempt(
+                function () use ($record): ShiftSession {
+                    /** @var User $user */
+                    $user = auth()->user();
+
+                    return app(ShiftService::class)->close($record, $user);
+                },
+                __('Shift closed.'),
+                $action,
+            ));
+    }
+
+    public static function recordCash(): Action
+    {
+        return Action::make('recordCash')
+            ->label(fn (ShiftSession $record): string => $record->declared_cash === null ? __('Enter collection') : __('Correct collection'))
+            ->icon(Heroicon::OutlinedBanknotes)
+            ->color(fn (ShiftSession $record): string => $record->declared_cash === null ? 'success' : 'gray')
+            ->authorize('recordCash')
+            ->modalHeading(fn (ShiftSession $record): string => __('Cash collected from :shift (:operator)', [
+                'shift' => $record->shift?->name,
+                'operator' => $record->user?->name,
+            ]))
             ->modalWidth('md')
-            ->modalDescription(function (ShiftSession $record): ?string {
-                if (! Toll::userCan(Permission::ViewCollectionTotals)) {
-                    return null;
-                }
-
-                $summary = app(ShiftService::class)->summary($record);
-                $expected = (float) $record->opening_cash + $summary['revenue'];
-
-                return __('Vehicles: :vehicles · Expected cash in drawer: :amount', [
-                    'vehicles' => $summary['vehicles'],
-                    'amount' => Money::format($expected),
-                ]);
-            })
+            ->fillForm(fn (ShiftSession $record): array => [
+                'declared_cash' => $record->declared_cash,
+                'notes' => $record->notes,
+            ])
             ->schema([
-                Fields::money('declared_cash', 'Cash counted in drawer')->required(),
-                Textarea::make('notes')->label('Notes')->rows(2),
+                Fields::money('declared_cash', 'Collected cash')->required()->maxValue(9999999)->autofocus(),
+                Textarea::make('notes')->label('Notes')->rows(2)->maxLength(1000),
             ])
             ->action(fn (array $data, ShiftSession $record, Action $action) => Feedback::attempt(
                 function () use ($data, $record): ShiftSession {
                     /** @var User $user */
                     $user = auth()->user();
 
-                    return app(ShiftService::class)->close($record, $data['declared_cash'], $data['notes'] ?? null, $user);
+                    return app(ShiftService::class)->recordCash($record, $data['declared_cash'], $data['notes'] ?? null, $user);
                 },
-                __('Shift closed.'),
+                __('Collection saved.'),
                 $action,
             ));
     }

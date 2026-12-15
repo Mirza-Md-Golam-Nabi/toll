@@ -14,7 +14,8 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Shift lifecycle: open (with opening cash) -> collect -> close (cash declaration & reconciliation).
+ * Shift lifecycle: open (always with no opening cash) -> collect -> close -> a manager enters the cash
+ * collected from the shift, which is reconciled against the tickets.
  */
 class ShiftService
 {
@@ -44,11 +45,11 @@ class ShiftService
         return $user->booth ?? Booth::current() ?? throw TollException::because('No booth is assigned to this user.');
     }
 
-    public function open(User $user, Shift $shift, float|string $openingCash = 0): ShiftSession
+    public function open(User $user, Shift $shift): ShiftSession
     {
         $booth = $this->boothFor($user);
 
-        return DB::transaction(function () use ($user, $shift, $openingCash, $booth): ShiftSession {
+        return DB::transaction(function () use ($user, $shift, $booth): ShiftSession {
             $busy = ShiftSession::query()->open()->where('booth_id', $booth->id)->lockForUpdate()->exists();
 
             if ($busy) {
@@ -61,13 +62,10 @@ class ShiftService
                 'user_id' => $user->id,
                 'status' => ShiftStatus::Open,
                 'opened_at' => now(),
-                'opening_cash' => $openingCash ?: 0,
+                'opening_cash' => 0,
             ]);
 
-            $this->audit->log(AuditEvent::ShiftOpened, $session, new: [
-                'shift' => $shift->name,
-                'opening_cash' => $session->opening_cash,
-            ], actor: $user);
+            $this->audit->log(AuditEvent::ShiftOpened, $session, new: ['shift' => $shift->name], actor: $user);
 
             return $session;
         });
@@ -85,32 +83,63 @@ class ShiftService
         return TransactionAggregates::normalize($row);
     }
 
-    public function close(ShiftSession $session, float|string $declaredCash, ?string $notes = null, ?User $actor = null): ShiftSession
+    /** Closes the shift without any cash: a manager enters the collected cash later. */
+    public function close(ShiftSession $session, ?User $actor = null): ShiftSession
     {
         if (! $session->isOpen()) {
             throw TollException::because('This shift is already closed.');
         }
 
-        return DB::transaction(function () use ($session, $declaredCash, $notes, $actor): ShiftSession {
+        return DB::transaction(function () use ($session, $actor): ShiftSession {
             $summary = $this->summary($session);
-            $expected = (float) $session->opening_cash + $summary['revenue'];
 
             $session->update([
                 'status' => ShiftStatus::Closed,
                 'closed_at' => now(),
-                'expected_cash' => $expected,
-                'declared_cash' => $declaredCash,
-                'cash_difference' => (float) $declaredCash - $expected,
+                'expected_cash' => (float) $session->opening_cash + $summary['revenue'],
                 'transaction_count' => $summary['vehicles'],
-                'notes' => $notes,
             ]);
 
             $this->audit->log(AuditEvent::ShiftClosed, $session, new: [
                 'expected_cash' => $session->expected_cash,
-                'declared_cash' => $session->declared_cash,
-                'cash_difference' => $session->cash_difference,
                 'vehicles' => $summary['vehicles'],
-            ], reason: $notes, actor: $actor);
+            ], actor: $actor);
+
+            return $session;
+        });
+    }
+
+    /** Enters (or corrects) the cash collected from a closed shift and reconciles it against the tickets. */
+    public function recordCash(ShiftSession $session, float|string $collectedCash, ?string $notes, User $actor): ShiftSession
+    {
+        if ($session->isOpen()) {
+            throw TollException::because('Close the shift before entering the collected cash.');
+        }
+
+        if (! $session->isOwnedHere()) {
+            throw TollException::because('Enter the cash of this shift on its booth.');
+        }
+
+        return DB::transaction(function () use ($session, $collectedCash, $notes, $actor): ShiftSession {
+            $old = $session->only(['declared_cash', 'notes']);
+            $summary = $this->summary($session);
+            $expected = (float) $session->opening_cash + $summary['revenue'];
+
+            $session->update([
+                'expected_cash' => $expected,
+                'transaction_count' => $summary['vehicles'],
+                'declared_cash' => $collectedCash,
+                'cash_difference' => (float) $collectedCash - $expected,
+                'notes' => $notes,
+            ]);
+
+            $this->audit->log(
+                AuditEvent::ShiftCashRecorded,
+                $session,
+                old: $old,
+                new: $session->only(['declared_cash', 'notes']),
+                actor: $actor,
+            );
 
             return $session;
         });

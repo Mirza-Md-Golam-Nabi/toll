@@ -2,6 +2,7 @@
     @php
         $totals = $this->totals;
         $filters = $this->reportFilters;
+        $canViewDifference = \App\Support\Toll::userCan(\App\Enums\Permission::ViewCashDifference);
     @endphp
 
     <div class="tl-report">
@@ -41,8 +42,10 @@
                             <th class="tl-num">{{ __('Vehicles') }}</th>
                             <th class="tl-num">{{ __('Revenue') }}</th>
                             <th class="tl-num">{{ __('Expected cash') }}</th>
-                            <th class="tl-num">{{ __('Declared cash') }}</th>
-                            <th class="tl-num">{{ __('Difference') }}</th>
+                            <th class="tl-num">{{ __('Collected cash') }}</th>
+                            @if ($canViewDifference)
+                                <th class="tl-num">{{ __('Difference') }}</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody>
@@ -59,10 +62,12 @@
                                 <td class="tl-num"><strong>{{ \App\Support\Money::format($shift['revenue']) }}</strong></td>
                                 <td class="tl-num">{{ $shift['expected_cash'] === null ? __('Open') : \App\Support\Money::format($shift['expected_cash']) }}</td>
                                 <td class="tl-num">{{ $shift['declared_cash'] === null ? '—' : \App\Support\Money::format($shift['declared_cash']) }}</td>
-                                <td class="tl-num {{ $diffClass }}">{{ $diff === null ? '—' : \App\Support\Money::format($diff) }}</td>
+                                @if ($canViewDifference)
+                                    <td class="tl-num {{ $diffClass }}">{{ $diff === null ? '—' : \App\Support\Money::format($diff) }}</td>
+                                @endif
                             </tr>
                         @empty
-                            <tr><td colspan="8" class="tl-empty">{{ __('No data for the selected filters.') }}</td></tr>
+                            <tr><td colspan="{{ $canViewDifference ? 8 : 7 }}" class="tl-empty">{{ __('No data for the selected filters.') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>

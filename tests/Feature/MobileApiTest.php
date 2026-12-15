@@ -17,6 +17,7 @@ use App\Models\Vehicle;
 use App\Models\VehicleCategory;
 use App\Services\Mobile\MobileDeviceService;
 use App\Services\RolePermissionService;
+use App\Services\ShiftService;
 use App\Support\MobileApp;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Str;
@@ -43,7 +44,7 @@ function phoneSession(array $overrides = []): array
         'shift_id' => test()->setup->shift->id,
         'status' => 'open',
         'opened_at' => now()->subHour()->toDateTimeString(),
-        'opening_cash' => 500,
+        'opening_cash' => 0,
     ], $overrides);
 }
 
@@ -194,7 +195,7 @@ it('stores offline shifts and tickets idempotently under the phone, its booth an
     $this->getJson('/api/mobile/bootstrap', $phone->headers)->assertJsonPath('data.ticket_sequence.last', 2);
 });
 
-it('reconciles a shift closed offline from the tickets stored on the server', function () {
+it('closes a shift offline without cash and reconciles it once the manager enters the collection', function () {
     $phone = signedInPhone($this->setup->operator);
     $session = phoneSession();
 
@@ -205,17 +206,22 @@ it('reconciles a shift closed offline from the tickets stored on the server', fu
 
     // The closed shift arrives together with a late ticket.
     $this->postJson('/api/mobile/push', [
-        'sessions' => [array_merge($session, ['status' => 'closed', 'closed_at' => now()->toDateTimeString(), 'declared_cash' => 590, 'notes' => 'Short by 10'])],
+        'sessions' => [array_merge($session, ['status' => 'closed', 'closed_at' => now()->toDateTimeString(), 'declared_cash' => null])],
         'tickets' => [phoneTicket($phone->device, $session['id'], 2)],
     ], $phone->headers)->assertOk();
 
     $stored = ShiftSession::query()->sole();
 
     expect($stored->status)->toBe(ShiftStatus::Closed)
-        ->and((float) $stored->expected_cash)->toBe(600.0)
-        ->and((float) $stored->cash_difference)->toBe(-10.0)
+        ->and((float) $stored->expected_cash)->toBe(100.0)
+        ->and($stored->declared_cash)->toBeNull()
+        ->and($stored->cash_difference)->toBeNull()
         ->and($stored->transaction_count)->toBe(2)
         ->and(AuditLog::query()->where('event', AuditEvent::ShiftClosed)->count())->toBe(1);
+
+    config(['toll.mode' => 'central']);
+
+    expect(app(ShiftService::class)->recordCash($stored, 90, null, $this->setup->manager)->cash_difference)->toBe('-10.00');
 });
 
 it('records exempt passes at zero and keeps reprint counts', function () {
@@ -270,7 +276,6 @@ it('validates the pushed payload', function () {
         'tickets' => [['id' => 'not-a-uuid']],
     ], $phone->headers)->assertJsonValidationErrors([
         'sessions.0.closed_at',
-        'sessions.0.declared_cash',
         'tickets.0.id',
         'tickets.0.ticket_no',
         'tickets.0.issued_at',

@@ -132,12 +132,11 @@ class MobileSyncService
                     'mobile_device_id' => $device->id,
                     'status' => ShiftStatus::Open,
                     'opened_at' => $row['opened_at'],
-                    'opening_cash' => $row['opening_cash'] ?? 0,
+                    'opening_cash' => 0,
                     'synced_at' => now(),
                 ])->save();
 
                 $auditEntries[] = $this->auditEntry(AuditEvent::ShiftOpened, $session, $device->user, $session->opened_at, [
-                    'opening_cash' => $session->opening_cash,
                     'device' => $device->code,
                 ]);
             }
@@ -146,13 +145,10 @@ class MobileSyncService
                 $session->update([
                     'status' => ShiftStatus::Closed,
                     'closed_at' => $row['closed_at'],
-                    'declared_cash' => $row['declared_cash'] ?? 0,
-                    'notes' => $row['notes'] ?? null,
                     'synced_at' => now(),
                 ]);
 
                 $auditEntries[] = $this->auditEntry(AuditEvent::ShiftClosed, $session, $device->user, $session->closed_at, [
-                    'declared_cash' => $session->declared_cash,
                     'device' => $device->code,
                 ]);
             }
@@ -295,7 +291,7 @@ class MobileSyncService
 
                 $session->update([
                     'expected_cash' => $expected,
-                    'cash_difference' => (float) $session->declared_cash - $expected,
+                    'cash_difference' => $session->declared_cash === null ? null : (float) $session->declared_cash - $expected,
                     'transaction_count' => $summary['vehicles'],
                     'synced_at' => now(),
                 ]);

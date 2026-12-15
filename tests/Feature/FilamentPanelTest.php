@@ -24,6 +24,7 @@ use App\Models\TollTransaction;
 use App\Models\User;
 use App\Models\VehicleCategory;
 use App\Services\RolePermissionService;
+use App\Services\ShiftService;
 use App\Services\TollTransactionService;
 use Livewire\Livewire;
 
@@ -120,14 +121,15 @@ it('lets the super admin choose which roles see the ticket and shift session men
     $this->get(route('receipts.print', $ticket))->assertOk();
 
     Livewire::test(TollCollection::class)
-        ->callAction('closeShift', data: ['declared_cash' => 250])
+        ->callAction('closeShift')
         ->assertHasNoActionErrors();
 
     expect($ticket->shiftSession->fresh()->isOpen())->toBeFalse();
 });
 
-it('hides ticket totals and the shift cash reconciliation from the plaza manager', function (bool $isSuperAdmin) {
+it('hides ticket totals and the shift cash difference from the plaza manager', function (bool $isSuperAdmin) {
     $session = ShiftSession::query()->first();
+    app(ShiftService::class)->close($session, $this->setup->operator);
     $this->actingAs($isSuperAdmin ? User::factory()->superAdmin()->create() : User::factory()->manager()->create());
 
     $tickets = Livewire::test(ListTollTransactions::class);
@@ -138,14 +140,28 @@ it('hides ticket totals and the shift cash reconciliation from the plaza manager
         $isSuperAdmin ? $sessions->assertTableColumnVisible($column) : $sessions->assertTableColumnHidden($column);
     }
 
-    $page = $this->get(ShiftSessionResource::getUrl('view', ['record' => $session]))->assertOk()->assertSee(__('Declared cash'));
-    foreach ([__('Cash reconciliation'), __('Opening cash'), __('Expected cash'), __('Difference')] as $text) {
+    $page = $this->get(ShiftSessionResource::getUrl('view', ['record' => $session]))->assertOk()->assertSee(__('Collected cash'));
+    foreach ([__('Cash reconciliation'), __('Expected cash'), __('Difference')] as $text) {
         $isSuperAdmin ? $page->assertSee($text) : $page->assertDontSee($text);
     }
 
-    $close = Livewire::test(ViewShiftSession::class, ['record' => $session->getRouteKey()])->mountAction('closeShift');
-    $isSuperAdmin ? $close->assertSee(__('Expected cash')) : $close->assertDontSee(__('Expected cash'));
+    Livewire::test(ViewShiftSession::class, ['record' => $session->getRouteKey()])
+        ->callAction('recordCash', data: ['declared_cash' => 140])
+        ->assertHasNoActionErrors();
+
+    expect($session->fresh()->declared_cash)->toBe('140.00');
 })->with(['super admin' => true, 'plaza manager' => false]);
+
+it('hides the collected cash from the booth operator', function () {
+    $session = ShiftSession::query()->first();
+    app(ShiftService::class)->close($session, $this->setup->operator);
+    $this->actingAs($this->setup->operator);
+
+    Livewire::test(ListShiftSessions::class)
+        ->assertTableColumnHidden('declared_cash')
+        ->assertTableColumnHidden('cash_difference')
+        ->assertTableActionHidden('recordCash', $session);
+});
 
 it('redirects to the home page after signing out of the panel', function () {
     $this->actingAs(User::factory()->superAdmin()->create())

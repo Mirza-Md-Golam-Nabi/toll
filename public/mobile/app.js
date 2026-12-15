@@ -43,7 +43,6 @@
             pending: ':count টি বাকি',
             openShift: 'শিফট শুরু করুন',
             shift: 'শিফট',
-            openingCash: 'শুরুর ক্যাশ (৳)',
             start: 'শুরু করুন',
             plateOptional: 'নম্বর প্লেট (ঐচ্ছিক)',
             clear: 'মুছুন',
@@ -67,12 +66,9 @@
             count: 'সংখ্যা',
             amount: 'টাকা',
             total: 'মোট',
-            expectedCash: 'হাতে থাকার কথা',
-            declaredCash: 'হাতে আছে (৳)',
-            notes: 'মন্তব্য',
             closeShift: 'শিফট বন্ধ করুন',
             closeConfirm: 'শিফট বন্ধ করবেন? এরপর এই শিফটে আর টিকিট কাটা যাবে না।',
-            shiftClosed: 'শিফট বন্ধ হয়েছে। পার্থক্য: :diff',
+            shiftClosed: 'শিফট বন্ধ হয়েছে',
             shiftOpened: 'শিফট শুরু হয়েছে',
             printer: 'প্রিন্টার',
             printerMode: 'প্রিন্টিং পদ্ধতি',
@@ -137,7 +133,6 @@
             pending: ':count pending',
             openShift: 'Open shift',
             shift: 'Shift',
-            openingCash: 'Opening cash (Tk)',
             start: 'Start',
             plateOptional: 'Number plate (optional)',
             clear: 'Clear',
@@ -161,12 +156,9 @@
             count: 'Count',
             amount: 'Amount',
             total: 'Total',
-            expectedCash: 'Expected cash',
-            declaredCash: 'Cash in hand (Tk)',
-            notes: 'Notes',
             closeShift: 'Close shift',
             closeConfirm: 'Close the shift? No more tickets can be issued in it.',
-            shiftClosed: 'Shift closed. Difference: :diff',
+            shiftClosed: 'Shift closed',
             shiftOpened: 'Shift opened',
             printer: 'Printer',
             printerMode: 'Printing method',
@@ -501,14 +493,15 @@
     };
 
     // ------------------------------------------------------------------ operations
-    const openShift = async (shiftId, openingCash) => {
+    /** Every shift starts with no opening cash; the operator is never asked for an amount. */
+    const openShift = async (shiftId) => {
         const session = {
             id: uuid(),
             shift_id: Number(shiftId),
             user_id: state.auth.user_id,
             status: 'open',
             opened_at: stamp(),
-            opening_cash: Number(openingCash || 0),
+            opening_cash: 0,
             closed_at: null,
             declared_cash: null,
             notes: null,
@@ -580,25 +573,25 @@
             revenue += Number(ticket.amount);
         });
 
-        return { rows: [...rows.values()], vehicles, revenue, expected: Number(session.opening_cash) + revenue };
+        return { rows: [...rows.values()], vehicles, revenue };
     };
 
-    const closeShift = async (declaredCash, notes) => {
+    /**
+     * Closes the shift without asking for any amount and without printing: a manager enters the
+     * cash collected from it in the admin panel, and only the Super Admin sees the difference.
+     */
+    const closeShift = async () => {
         const session = { ...state.session };
-        const totals = await shiftTotals(session);
 
         session.status = 'closed';
         session.closed_at = stamp();
-        session.declared_cash = Number(declaredCash || 0);
-        session.notes = notes || null;
         session.sync_state = PENDING;
         session.version += 1;
 
         await put('sessions', session);
         await refreshLocal();
-        await printShiftSummary(session, totals);
 
-        toast(t('shiftClosed', { diff: money(session.declared_cash - totals.expected) }), 'success');
+        toast(t('shiftClosed'), 'success');
         state.screen = 'collect';
         render();
         queueSync(300);
@@ -1260,28 +1253,6 @@
 
     const printTicket = (ticket) => print(receiptFor(ticket));
 
-    const printShiftSummary = (session, totals) => {
-        const p = new Escpos().align('center').bold(true).text(state.master.settings.bridge_name_en).text('SHIFT SUMMARY').bold(false).rule().align('left');
-        const shift = state.master.shifts.find((s) => s.id === session.shift_id);
-
-        p.pair('Booth', `${state.master.booth.code} / ${state.master.device.code}`)
-            .pair('Operator', state.master.user.name)
-            .pair('Shift', shift?.name || '')
-            .pair('Opened', session.opened_at.slice(5, 16))
-            .pair('Closed', session.closed_at.slice(5, 16))
-            .rule();
-        totals.rows.forEach((row) => p.pair(`${englishName(row.category) || '?'} x${row.count}`, row.amount.toFixed(2)));
-        p.rule()
-            .pair('Vehicles', String(totals.vehicles))
-            .pair('Revenue', totals.revenue.toFixed(2))
-            .pair('Opening cash', Number(session.opening_cash).toFixed(2))
-            .pair('Expected cash', totals.expected.toFixed(2))
-            .pair('Declared cash', Number(session.declared_cash).toFixed(2))
-            .bold(true).pair('Difference', (session.declared_cash - totals.expected).toFixed(2)).bold(false);
-
-        return send(p.feedAndCut().toUint8Array(), p.toHtml());
-    };
-
     // ------------------------------------------------------------------ UI helpers
     let toastTimer = null;
 
@@ -1442,10 +1413,6 @@
                             ${state.master.shifts.map((s) => `<option value="${s.id}" ${detected?.id === s.id ? 'selected' : ''}>${esc(s.name)} (${s.start_time.slice(0, 5)}–${s.end_time.slice(0, 5)})</option>`).join('')}
                         </select>
                     </div>
-                    <div class="field">
-                        <label for="opening_cash">${esc(t('openingCash'))}</label>
-                        <input class="input input--big" id="opening_cash" name="opening_cash" type="number" inputmode="decimal" min="0" step="1" value="0">
-                    </div>
                     <button class="btn btn--block" type="submit">▶ ${esc(t('start'))}</button>
                 </form>
             </main>
@@ -1515,8 +1482,6 @@
                 <div class="stats">
                     <div class="stat"><span>${esc(t('vehicles'))}</span><strong>${totals.vehicles}</strong></div>
                     <div class="stat"><span>${esc(t('revenue'))}</span><strong>${esc(money(totals.revenue))}</strong></div>
-                    <div class="stat"><span>${esc(t('openingCash'))}</span><strong>${esc(money(state.session.opening_cash))}</strong></div>
-                    <div class="stat"><span>${esc(t('expectedCash'))}</span><strong>${esc(money(totals.expected))}</strong></div>
                 </div>
                 <section class="card">
                     <h3>${esc(shift?.name || t('shift'))} · ${esc(displayTime(state.session.opened_at))}</h3>
@@ -1527,15 +1492,6 @@
                     </table>
                 </section>
                 <form class="card stack" id="close-shift-form">
-                    <h2>${esc(t('closeShift'))}</h2>
-                    <div class="field">
-                        <label for="declared_cash">${esc(t('declaredCash'))}</label>
-                        <input class="input input--big" id="declared_cash" name="declared_cash" type="number" inputmode="decimal" min="0" step="1" value="${totals.expected}" required>
-                    </div>
-                    <div class="field">
-                        <label for="notes">${esc(t('notes'))}</label>
-                        <textarea class="input" id="notes" name="notes" rows="2"></textarea>
-                    </div>
                     <button class="btn btn--danger btn--block" type="submit">⏹ ${esc(t('closeShift'))}</button>
                 </form>
             </main>
@@ -1690,32 +1646,16 @@
         window.location.href = '/';
     };
 
-    /** Close the shift from the settings tab: asks for the counted cash, then closes like the summary form. */
+    /** Close the shift from the settings tab: only asks for confirmation, like the summary form. */
     const promptCloseShift = async () => {
         if (!state.session) {
             return;
         }
 
-        // Operators without summary access count the cash blind, so the expected amount is not prefilled for them.
-        const expected = canViewSummary() ? (await shiftTotals(state.session)).expected : '';
-        const values = await modal({
-            title: t('closeShift'),
-            body: `
-                <p>${esc(t('closeConfirm'))}</p>
-                <div class="field">
-                    <label for="modal_declared_cash">${esc(t('declaredCash'))}</label>
-                    <input class="input input--big" id="modal_declared_cash" name="declared_cash" type="number" inputmode="decimal" min="0" step="1" value="${expected}" required data-message="${esc(t('declaredCash'))}">
-                </div>
-                <div class="field">
-                    <label for="modal_notes">${esc(t('notes'))}</label>
-                    <textarea class="input" id="modal_notes" name="notes" rows="2"></textarea>
-                </div>`,
-            confirm: t('closeShift'),
-            danger: true,
-        });
+        const confirmed = await modal({ title: t('closeShift'), body: `<p>${esc(t('closeConfirm'))}</p>`, confirm: t('closeShift'), danger: true });
 
-        if (values) {
-            await closeShift(values.declared_cash, (values.notes || '').trim());
+        if (confirmed) {
+            await closeShift();
         }
     };
 
@@ -1764,13 +1704,13 @@
         if (form.id === 'login-form') {
             await signIn(form);
         } else if (form.id === 'open-shift-form') {
-            await openShift(form.shift_id.value, form.opening_cash.value);
+            await openShift(form.shift_id.value);
             render();
         } else if (form.id === 'close-shift-form') {
             const confirmed = await modal({ title: t('closeShift'), body: `<p>${esc(t('closeConfirm'))}</p>`, confirm: t('closeShift'), danger: true });
 
             if (confirmed) {
-                await closeShift(form.declared_cash.value, form.notes.value.trim());
+                await closeShift();
             }
         }
     });

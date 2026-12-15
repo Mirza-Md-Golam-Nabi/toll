@@ -17,6 +17,7 @@ enum AuditEvent: string implements HasColor, HasLabel
     case Logout = 'logout';
     case ShiftOpened = 'shift_opened';
     case ShiftClosed = 'shift_closed';
+    case ShiftCashRecorded = 'shift_cash_recorded';
     case TicketIssued = 'ticket_issued';
     case TicketVoided = 'ticket_voided';
     case CategoryCorrected = 'category_corrected';
@@ -27,7 +28,7 @@ enum AuditEvent: string implements HasColor, HasLabel
     {
         return match ($this) {
             self::Created, self::TicketIssued, self::ShiftOpened => 'success',
-            self::Updated, self::CategoryCorrected, self::TicketReprinted, self::PermissionsChanged => 'warning',
+            self::Updated, self::ShiftCashRecorded, self::CategoryCorrected, self::TicketReprinted, self::PermissionsChanged => 'warning',
             self::Deleted, self::TicketVoided => 'danger',
             default => 'gray',
         };

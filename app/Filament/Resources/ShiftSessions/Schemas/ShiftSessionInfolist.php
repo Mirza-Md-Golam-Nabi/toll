@@ -19,6 +19,7 @@ class ShiftSessionInfolist
             ->placeholder('—');
 
         $canViewTotals = Toll::userCan(Permission::ViewCollectionTotals);
+        $canViewDifference = Toll::userCan(Permission::ViewCashDifference);
 
         return $schema
             ->columns(2)
@@ -33,17 +34,23 @@ class ShiftSessionInfolist
                         TextEntry::make('opened_at')->label('Opened at')->dateTime('d M Y, h:i A'),
                         TextEntry::make('closed_at')->label('Closed at')->dateTime('d M Y, h:i A')->placeholder('—'),
                     ]),
-                Section::make($canViewTotals ? __('Cash reconciliation') : __('Cash'))
+                Section::make($canViewDifference ? __('Cash reconciliation') : __('Cash'))
                     ->columns(2)
                     ->components([
-                        $money('opening_cash', 'Opening cash')->visible($canViewTotals),
                         TextEntry::make('transaction_count')->label('Vehicles')->placeholder('—')->visible($canViewTotals),
                         $money('expected_cash', 'Expected cash')->visible($canViewTotals),
-                        $money('declared_cash', 'Declared cash'),
+                        $money('declared_cash', 'Collected cash')
+                            ->placeholder(__('Not entered'))
+                            ->visible($canViewDifference || Toll::userCan(Permission::RecordShiftCash)),
                         $money('cash_difference', 'Difference')
-                            ->color(fn ($state): string => (float) $state < 0 ? 'danger' : ((float) $state > 0 ? 'warning' : 'success'))
+                            ->color(fn ($state): string => match (true) {
+                                $state === null => 'gray',
+                                (float) $state < 0 => 'danger',
+                                (float) $state > 0 => 'warning',
+                                default => 'success',
+                            })
                             ->weight('bold')
-                            ->visible($canViewTotals),
+                            ->visible($canViewDifference),
                         TextEntry::make('notes')->label('Notes')->placeholder('—'),
                     ]),
             ]);

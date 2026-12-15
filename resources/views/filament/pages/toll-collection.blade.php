@@ -32,7 +32,7 @@
                 <x-stat-card color="indigo" :label="__('Vehicles')" :value="number_format($summary['vehicles'])"
                     :hint="__('Exempt').': '.$summary['exempt_count'].' · '.__('Voided').': '.$summary['voided_count']" />
                 <x-stat-card color="amber" :label="__('Collected this shift')" :value="\App\Support\Money::format($summary['revenue'])"
-                    :hint="__('Opening cash').': '.\App\Support\Money::format($session?->opening_cash)" />
+                    :hint="__(':count paid tickets', ['count' => $summary['paid_count']])" />
                 <x-stat-card color="rose" :label="__('Booth')" :value="$session?->booth->code ?? config('toll.booth_code')"
                     :hint="auth()->user()->name" />
             </section>

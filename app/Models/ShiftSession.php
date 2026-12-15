@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppMode;
 use App\Enums\ShiftStatus;
 use App\Models\Concerns\HasAuditLogs;
 use App\Models\Concerns\Syncable;
@@ -64,8 +65,23 @@ class ShiftSession extends Model
         return $query->where('status', ShiftStatus::Open->value);
     }
 
+    /** Closed shifts whose collected cash has not been entered yet. */
+    public function scopeAwaitingCash(Builder $query): Builder
+    {
+        return $query->where('status', ShiftStatus::Closed->value)->whereNull('declared_cash');
+    }
+
     public function isOpen(): bool
     {
         return $this->status === ShiftStatus::Open;
+    }
+
+    /**
+     * The collected cash is entered on the server that owns the shift: a booth owns its own shifts
+     * (and pushes them to central), central owns the shifts of phones, which sync straight to it.
+     */
+    public function isOwnedHere(): bool
+    {
+        return AppMode::isBooth() || $this->mobile_device_id !== null;
     }
 }

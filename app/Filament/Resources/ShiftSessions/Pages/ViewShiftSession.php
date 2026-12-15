@@ -18,6 +18,6 @@ class ViewShiftSession extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return [ShiftActions::close()];
+        return [ShiftActions::close(), ShiftActions::recordCash()];
     }
 }

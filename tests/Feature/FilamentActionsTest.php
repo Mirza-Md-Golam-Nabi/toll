@@ -7,9 +7,11 @@ use App\Filament\Resources\TollTransactions\Pages\ListTollTransactions;
 use App\Filament\Widgets\CategoryChart;
 use App\Filament\Widgets\LatestTickets;
 use App\Filament\Widgets\RevenueChart;
+use App\Filament\Widgets\ShiftsAwaitingCash;
 use App\Filament\Widgets\TollStatsOverview;
 use App\Models\ShiftSession;
 use App\Models\User;
+use App\Services\ShiftService;
 use App\Services\TollTransactionService;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
@@ -26,21 +28,50 @@ it('renders every dashboard widget for the super admin', function (string $widge
     $this->actingAs(User::factory()->superAdmin()->create());
 
     Livewire::test($widget)->assertOk();
-})->with([TollStatsOverview::class, RevenueChart::class, CategoryChart::class, LatestTickets::class]);
+})->with([TollStatsOverview::class, RevenueChart::class, CategoryChart::class, LatestTickets::class, ShiftsAwaitingCash::class]);
 
-it('opens and closes a shift from the collection screen', function () {
+it('opens and closes a shift from the collection screen without asking for cash', function () {
     $this->actingAs($this->setup->operator);
 
     Livewire::test(TollCollection::class)
-        ->callAction('openShift', data: ['shift_id' => $this->setup->shift->id, 'opening_cash' => 200])
+        ->callAction('openShift', data: ['shift_id' => $this->setup->shift->id])
         ->assertHasNoFormErrors()
         ->call('issue', $this->setup->car->id)
-        ->callAction('closeShift', data: ['declared_cash' => 250])
+        ->callAction('closeShift')
         ->assertHasNoFormErrors();
 
     expect(ShiftSession::query()->sole())
         ->status->toBe(ShiftStatus::Closed)
-        ->cash_difference->toBe('0.00');
+        ->opening_cash->toBe('0.00')
+        ->expected_cash->toBe('50.00')
+        ->declared_cash->toBeNull();
+});
+
+it('lets the plaza manager enter the collected cash from the dashboard', function () {
+    $session = openShift($this->setup);
+    app(TollTransactionService::class)->issue($this->setup->operator, $this->setup->car);
+    app(ShiftService::class)->close($session, $this->setup->operator);
+    $this->actingAs($this->setup->manager);
+
+    Livewire::test(ShiftsAwaitingCash::class)
+        ->assertCanSeeTableRecords([$session])
+        ->callAction(TestAction::make('recordCash')->table($session), data: ['declared_cash' => 45])
+        ->assertHasNoFormErrors()
+        ->assertCanNotSeeTableRecords([$session]);
+
+    expect($session->fresh())
+        ->declared_cash->toBe('45.00')
+        ->cash_difference->toBe('-5.00');
+});
+
+it('keeps the collected cash away from the booth operator', function () {
+    $session = openShift($this->setup);
+    app(ShiftService::class)->close($session, $this->setup->operator);
+    $this->actingAs($this->setup->operator);
+
+    expect(ShiftsAwaitingCash::canView())->toBeFalse()
+        ->and($this->setup->operator->can('recordCash', $session->fresh()))->toBeFalse()
+        ->and($this->setup->manager->can('recordCash', $session->fresh()))->toBeTrue();
 });
 
 it('voids a ticket from the table only with the manager PIN', function () {

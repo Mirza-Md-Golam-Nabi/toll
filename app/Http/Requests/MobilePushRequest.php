@@ -28,9 +28,9 @@ class MobilePushRequest extends FormRequest
             'sessions.*.shift_id' => ['required', 'integer', 'exists:shifts,id'],
             'sessions.*.status' => ['required', Rule::enum(ShiftStatus::class)],
             'sessions.*.opened_at' => ['required', self::DATE_FORMAT],
-            'sessions.*.opening_cash' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            'sessions.*.opening_cash' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'sessions.*.closed_at' => ['nullable', 'required_if:sessions.*.status,closed', self::DATE_FORMAT],
-            'sessions.*.declared_cash' => ['nullable', 'required_if:sessions.*.status,closed', 'numeric', 'min:0', 'max:9999999'],
+            'sessions.*.declared_cash' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'sessions.*.notes' => ['nullable', 'string', 'max:1000'],
 
             'tickets' => ['present', 'array', 'max:500'],

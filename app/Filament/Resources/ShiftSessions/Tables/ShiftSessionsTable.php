@@ -10,6 +10,7 @@ use App\Support\Toll;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -18,6 +19,7 @@ class ShiftSessionsTable
     public static function configure(Table $table): Table
     {
         $canViewTotals = Toll::userCan(Permission::ViewCollectionTotals);
+        $canViewDifference = Toll::userCan(Permission::ViewCashDifference);
 
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with(['shift:id,name', 'user:id,name', 'booth:id,code']))
@@ -31,7 +33,9 @@ class ShiftSessionsTable
                 Columns::badge('status', 'Status'),
                 TextColumn::make('transaction_count')->label('Vehicles')->alignCenter()->placeholder('—')->visible($canViewTotals),
                 Columns::money('expected_cash', 'Expected cash')->visible($canViewTotals),
-                Columns::money('declared_cash', 'Declared cash'),
+                Columns::money('declared_cash', 'Collected cash')
+                    ->placeholder(__('Not entered'))
+                    ->visible($canViewDifference || Toll::userCan(Permission::RecordShiftCash)),
                 Columns::money('cash_difference', 'Difference')
                     ->color(fn ($state): string => match (true) {
                         $state === null => 'gray',
@@ -39,16 +43,27 @@ class ShiftSessionsTable
                         (float) $state > 0 => 'warning',
                         default => 'success',
                     })
-                    ->visible($canViewTotals),
+                    ->visible($canViewDifference),
             ])
             ->filters([
                 SelectFilter::make('status')->label('Status')->options(ShiftStatus::class),
+                TernaryFilter::make('awaiting_cash')
+                    ->label('Collection')
+                    ->placeholder(__('All'))
+                    ->trueLabel(__('Not entered'))
+                    ->falseLabel(__('Entered'))
+                    ->queries(
+                        true: fn (Builder $query): Builder => $query->awaitingCash(),
+                        false: fn (Builder $query): Builder => $query->whereNotNull('declared_cash'),
+                    )
+                    ->visible(Toll::userCan(Permission::RecordShiftCash)),
                 SelectFilter::make('shift_id')->label('Shift')->relationship('shift', 'name'),
                 SelectFilter::make('user_id')->label('Operator')->relationship('user', 'name')->preload(),
             ])
             ->recordActions([
                 ViewAction::make(),
                 ShiftActions::close(),
+                ShiftActions::recordCash(),
             ]);
     }
 }

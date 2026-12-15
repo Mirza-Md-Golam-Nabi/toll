@@ -45,4 +45,13 @@ class ShiftSessionPolicy
     {
         return AppMode::isBooth() && $session->isOpen() && $this->view($user, $session);
     }
+
+    /** Entering or correcting the cash collected from a closed shift, on the server that owns it. */
+    public function recordCash(User $user, ShiftSession $session): bool
+    {
+        return ! $session->isOpen()
+            && $session->isOwnedHere()
+            && $user->hasPermission(Permission::RecordShiftCash)
+            && $this->view($user, $session);
+    }
 }
