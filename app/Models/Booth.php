@@ -39,6 +39,33 @@ class Booth extends Model
         return $this->hasMany(TollTransaction::class);
     }
 
+    public function mobileDevices(): HasMany
+    {
+        return $this->hasMany(MobileDevice::class);
+    }
+
+    public function printers(): HasMany
+    {
+        return $this->hasMany(Printer::class);
+    }
+
+    /**
+     * The records that keep this booth from being deleted (their foreign keys restrict it).
+     *
+     * @return array<string, int> Translated record label => how many there are.
+     */
+    public function deletionBlockers(): array
+    {
+        $counts = [
+            __('Shift sessions') => $this->shiftSessions()->count(),
+            __('Toll transactions') => $this->transactions()->count(),
+            __('Mobile devices') => $this->mobileDevices()->count(),
+            __('Printers') => $this->printers()->count(),
+        ];
+
+        return array_filter($counts);
+    }
+
     /** The booth this installation runs as (booth mode). Memoised in the container, only once found. */
     public static function current(): ?self
     {

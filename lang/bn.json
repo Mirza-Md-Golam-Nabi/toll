@@ -318,6 +318,8 @@
     "Every closed shift has its collection entered.": "সব বন্ধ শিফটের কালেকশন লেখা হয়েছে।",
     "Close the shift before entering the collected cash.": "কালেকশনের টাকা লেখার আগে শিফট বন্ধ করুন।",
     "Enter the cash of this shift on its booth.": "এই শিফটের টাকা তার বুথ থেকেই লিখুন।",
+    "This booth cannot be deleted": "এই বুথটি মুছে ফেলা যাবে না",
+    "The booth still has records linked to it (:records). Deactivate it instead to stop using it.": "এই বুথের সাথে এখনও রেকর্ড যুক্ত আছে (:records)। বুথটি আর ব্যবহার করতে না চাইলে মুছে না ফেলে নিষ্ক্রিয় (Inactive) করে দিন।",
     "Shift sessions": "শিফট সেশন",
     "Toll transactions": "টোল লেনদেন",
     "Mobile devices": "মোবাইল ডিভাইস",
