@@ -74,7 +74,7 @@ class UserResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn ($query) => $query->with('booth:id,code,name'))
+            ->modifyQueryUsing(fn ($query) => $query->with('booth:id,name'))
             ->columns([
                 TextColumn::make('name')->label('Name')->searchable()->weight('semibold'),
                 TextColumn::make('phone')->label('Mobile number')->searchable()->copyable()->placeholder('—'),
@@ -83,7 +83,7 @@ class UserResource extends Resource
                     ->iconColor(fn (User $record): string => $record->hasVerifiedEmail() ? 'success' : 'warning')
                     ->tooltip(fn (User $record): ?string => $record->email ? __($record->hasVerifiedEmail() ? 'Verified' : 'Not verified') : null),
                 Columns::badge('role', 'Role'),
-                TextColumn::make('booth.code')->label('Booth')->badge()->color('gray')->placeholder('—'),
+                TextColumn::make('booth.name')->label('Booth')->badge()->color('gray')->placeholder('—'),
                 Columns::active(),
                 Columns::dateTime('last_login_at', 'Last login')->placeholder(__('Never')),
             ])
