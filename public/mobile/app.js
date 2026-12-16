@@ -866,6 +866,13 @@
     const BLE_CHUNK_BYTES = 100;
     const BLE_CHUNK_PAUSE_MS = 25;
     const BLE_RECONNECT_MAX_MS = 15000;
+    /**
+     * Many printers drop an idle BLE link (or fall asleep) after a while without data, e.g. once
+     * the shift is closed. The phone and printer stay paired at the booth for good, so an idle
+     * link gets a harmless ESC @ (the reset every receipt starts with; prints nothing) this often.
+     */
+    const BLE_KEEPALIVE_MS = 20000;
+    const BLE_KEEPALIVE_CHECK_MS = 5000;
     /** Advertisements arrive several times a second; never start attempts closer than this. */
     const BLE_ADVERT_MIN_GAP_MS = 3000;
 
@@ -887,6 +894,8 @@
         watchState: 'off',
         lastError: null,
         watchError: null,
+        writing: false,
+        lastWriteAt: 0,
     };
 
     const describeError = (error) => [error?.name, error?.message].filter(Boolean).join(': ') || String(error);
@@ -1169,6 +1178,8 @@
                 await characteristic.writeValueWithoutResponse(chunk);
                 await sleep(BLE_CHUNK_PAUSE_MS);
             }
+
+            ble.lastWriteAt = Date.now();
         }
     };
 
@@ -1180,6 +1191,8 @@
         if (!ble.device) {
             throw new Error(t('printerNotConnected'));
         }
+
+        ble.writing = true;
 
         try {
             await writeBleChunks(bytes);
@@ -1197,6 +1210,34 @@
                 renderBleIndicators();
                 throw retryError;
             }
+        } finally {
+            ble.writing = false;
+        }
+    };
+
+    /**
+     * Keeps the printer link alive whether or not a shift is open: an idle, connected printer gets
+     * a reset byte pair now and then. A failed write means the link is dead, so reconnect at once.
+     */
+    const keepBleAlive = async () => {
+        if (printerMode() !== 'ble' || document.visibilityState !== 'visible' || !isBleConnected()
+            || ble.writing || ble.connecting || Date.now() - ble.lastWriteAt < BLE_KEEPALIVE_MS) {
+            return;
+        }
+
+        const characteristic = ble.characteristic;
+        const reset = new Uint8Array([0x1b, 0x40]);
+        ble.writing = true;
+
+        try {
+            await (characteristic.properties.write ? characteristic.writeValue(reset) : characteristic.writeValueWithoutResponse(reset));
+            ble.lastWriteAt = Date.now();
+        } catch (error) {
+            console.warn('BLE keep-alive failed, reconnecting', error);
+            ble.lastError = describeError(error);
+            onBleDisconnected();
+        } finally {
+            ble.writing = false;
         }
     };
 
@@ -1863,6 +1904,7 @@
             restoreBlePrinter().catch(() => {});
         }
 
+        setInterval(() => keepBleAlive().catch(() => {}), BLE_KEEPALIVE_CHECK_MS);
         keepScreenOn();
         sync();
     };
