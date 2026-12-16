@@ -1668,6 +1668,7 @@
             state.screen = 'collect';
             render();
             sync();
+            keepPrinterConnected();
         } catch (error) {
             $('#app').innerHTML = loginScreen(error.status === 0 ? t('needInternet') : error.message);
         }
@@ -1684,7 +1685,17 @@
         await Promise.all(['auth', 'master', 'owner_phone'].map(kvDelete));
         state.auth = null;
         state.master = null;
-        window.location.href = '/';
+        state.screen = 'collect';
+        // Stay on this page: leaving it would make Chrome drop the printer link, and the phone and
+        // printer stay together at the booth while operators change.
+        render();
+    };
+
+    /** (Re)connects the BLE printer paired on this phone, e.g. after the next operator signs in. */
+    const keepPrinterConnected = () => {
+        if (printerMode() === 'ble') {
+            (ble.device ? reconnectBle() : restoreBlePrinter()).catch(() => scheduleBleReconnect());
+        }
     };
 
     /** Close the shift from the settings tab: only asks for confirmation, like the summary form. */
@@ -1868,9 +1879,7 @@
             sync();
             keepScreenOn();
 
-            if (printerMode() === 'ble') {
-                (ble.device ? reconnectBle() : restoreBlePrinter()).catch(() => scheduleBleReconnect());
-            }
+            keepPrinterConnected();
         } else {
             cancelBleRetry();
         }
