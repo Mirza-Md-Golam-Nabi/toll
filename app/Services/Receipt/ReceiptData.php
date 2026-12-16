@@ -23,7 +23,7 @@ final readonly class ReceiptData
         public string $amount,
         public string $footer,
         public ?string $helpline,
-        public string $qrPayload,
+        public string $ticketNo,
         public bool $duplicate,
         public bool $exempt,
     ) {}
@@ -48,7 +48,7 @@ final readonly class ReceiptData
             amount: 'Tk '.number_format((float) $transaction->amount, 2),
             footer: Settings::get('receipt_footer'),
             helpline: Settings::get('helpline') ?: null,
-            qrPayload: $transaction->ticket_no,
+            ticketNo: $transaction->ticket_no,
             duplicate: $transaction->print_count > 1,
             exempt: $transaction->status === TransactionStatus::Exempt,
         );

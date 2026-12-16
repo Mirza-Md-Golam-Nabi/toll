@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * characters per line, and print through its connection unless the phone overrides it.
  * (The column is `connection_type` because Eloquent models already use `$connection`.)
  */
-#[Fillable(['booth_id', 'name', 'connection_type', 'address', 'paper_width', 'chars_per_line', 'feed_top', 'feed_bottom', 'padding_top', 'padding_bottom', 'padding_left', 'padding_right', 'auto_cut', 'print_qr', 'is_active'])]
+#[Fillable(['booth_id', 'name', 'connection_type', 'address', 'paper_width', 'chars_per_line', 'feed_top', 'feed_bottom', 'padding_top', 'padding_bottom', 'padding_left', 'padding_right', 'auto_cut', 'is_active'])]
 class Printer extends Model
 {
     /** @use HasFactory<PrinterFactory> */
@@ -49,7 +49,6 @@ class Printer extends Model
             'padding_left' => 'integer',
             'padding_right' => 'integer',
             'auto_cut' => 'boolean',
-            'print_qr' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -90,7 +89,7 @@ class Printer extends Model
     /**
      * Layout of the printer as the phone app uses it.
      *
-     * @return array{id: int, name: string, connection: string, address: ?string, paper_width: int, chars_per_line: int, feed_top: int, feed_bottom: int, padding_top: int, padding_bottom: int, padding_left: int, padding_right: int, auto_cut: bool, print_qr: bool}
+     * @return array{id: int, name: string, connection: string, address: ?string, paper_width: int, chars_per_line: int, feed_top: int, feed_bottom: int, padding_top: int, padding_bottom: int, padding_left: int, padding_right: int, auto_cut: bool}
      */
     public function profile(): array
     {
@@ -108,7 +107,6 @@ class Printer extends Model
             'padding_left' => $this->padding_left,
             'padding_right' => $this->padding_right,
             'auto_cut' => $this->auto_cut,
-            'print_qr' => $this->print_qr,
         ];
     }
 }

@@ -73,7 +73,6 @@ class ReceiptPrinter
         $printer->selectPrintMode(Printer::MODE_DOUBLE_HEIGHT | Printer::MODE_EMPHASIZED);
         $printer->text(($receipt->exempt ? 'EXEMPT ' : '').$receipt->amount."\n");
         $printer->selectPrintMode();
-        $printer->qrCode($receipt->qrPayload, Printer::QR_ECLEVEL_M, 5);
         $printer->text($receipt->footer."\n");
 
         if ($receipt->helpline) {

@@ -28,7 +28,6 @@ class PrinterFactory extends Factory
             'padding_left' => Printer::DEFAULT_PADDING,
             'padding_right' => Printer::DEFAULT_PADDING,
             'auto_cut' => true,
-            'print_qr' => true,
             'is_active' => true,
         ];
     }

@@ -104,7 +104,6 @@ class PrinterResource extends Resource
                         self::spaceInput('padding_right', 'Right', Printer::DEFAULT_PADDING, 'mm'),
                     ]),
                 Toggle::make('auto_cut')->label('Cut paper after each receipt')->default(true),
-                Toggle::make('print_qr')->label('Print QR code')->default(true),
                 Fields::active(),
             ]);
     }

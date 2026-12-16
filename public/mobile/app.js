@@ -612,7 +612,6 @@
         padding_left: 3,
         padding_right: 3,
         auto_cut: true,
-        print_qr: true,
     };
     const CONNECTIONS = [['ble', 'modeBle'], ['rawbt', 'modeRawbt'], ['browser', 'modeBrowser'], ['none', 'modeNone']];
 
@@ -699,7 +698,7 @@
         constructor(paper = layout()) {
             this.paper = paper;
             this.width = paper.chars_per_line;
-            /** 80mm-class paper: bigger amount and QR code. */
+            /** 80mm-class paper: bigger amount. */
             this.wide = this.width >= 42;
             this.bytes = [0x1b, 0x40];
             this.lines = [];
@@ -748,22 +747,6 @@
             const space = Math.max(1, this.width - left.length - right.length);
 
             return this.text(left + ' '.repeat(space) + right);
-        }
-
-        qr(data) {
-            if (!this.paper.print_qr) {
-                return this;
-            }
-
-            const payload = [...ascii(data)].map((ch) => ch.charCodeAt(0));
-            const length = payload.length + 3;
-
-            return this
-                .raw(0x1d, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00)
-                .raw(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, this.wide ? 0x07 : 0x05)
-                .raw(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31)
-                .raw(0x1d, 0x28, 0x6b, length & 0xff, length >> 8, 0x31, 0x50, 0x30, ...payload)
-                .raw(0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
         }
 
         /** ESC d n: prints and feeds n blank lines. */
@@ -816,7 +799,6 @@
             amount: 'Tk ' + Number(ticket.amount).toFixed(2),
             footer: settings.receipt_footer,
             helpline: settings.helpline || null,
-            qr: ticket.ticket_no,
         };
     };
 
@@ -830,7 +812,7 @@
         p.rule().align('left');
         receipt.rows.forEach(([label, value]) => p.pair(label, value));
         p.rule().align('center').amount((receipt.exempt ? 'EXEMPT ' : '') + receipt.amount);
-        p.qr(receipt.qr).text(receipt.footer);
+        p.text(receipt.footer);
 
         if (receipt.helpline) {
             p.text('Helpline: ' + receipt.helpline);
@@ -848,7 +830,6 @@
         ${receipt.rows.map(([label, value]) => `<div class="r"><span>${esc(label)}:</span><span class="b">${esc(value)}</span></div>`).join('')}
         <hr>
         <div class="c big">${receipt.exempt ? 'EXEMPT ' : ''}${esc(receipt.amount)}</div>
-        <div class="c b">${esc(receipt.qr)}</div>
         <div class="c">${esc(receipt.footer)}</div>
         ${receipt.helpline ? `<div class="c">Helpline: ${esc(receipt.helpline)}</div>` : ''}`;
 
@@ -1816,7 +1797,6 @@
                         amount: 'Tk 0.00',
                         footer: state.master.settings.receipt_footer,
                         helpline: null,
-                        qr: state.master.device.ticket_prefix,
                     });
                     toast(ok ? t('ok') : t('printFailed'), ok ? 'success' : 'error');
                     break;

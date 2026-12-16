@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>{{ $receipt->qrPayload }}</title>
+    <title>{{ $receipt->ticketNo }}</title>
     <style>
         @page { size: {{ $paperWidth }}mm auto; margin: 0; }
         * { box-sizing: border-box; }
@@ -18,7 +18,6 @@
         .row { display: flex; justify-content: space-between; gap: 6px; }
         .row span:last-child { text-align: right; font-weight: 700; word-break: break-all; }
         .amount { font-size: 18px; font-weight: 800; margin: 4px 0; }
-        .ticket { font-size: 12px; font-weight: 700; letter-spacing: 1px; border: 1px solid #000; padding: 2px; margin: 4px 0; }
         .small { font-size: 10px; }
     </style>
 </head>
@@ -37,7 +36,6 @@
     @endforeach
     <hr>
     <div class="center amount">{{ $receipt->exempt ? 'EXEMPT ' : '' }}{{ $receipt->amount }}</div>
-    <div class="center ticket">{{ $receipt->qrPayload }}</div>
     <div class="center small">{{ $receipt->footer }}</div>
     @if ($receipt->helpline)
         <div class="center small">Helpline: {{ $receipt->helpline }}</div>
