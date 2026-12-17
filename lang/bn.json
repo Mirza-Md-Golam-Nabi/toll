@@ -156,6 +156,8 @@
     "Receipt & branding": "রসিদ ও ব্র্যান্ডিং",
     "Receipt footer": "রসিদের ফুটার",
     "Receipt header": "রসিদের হেডার",
+    "Receipt preview": "রসিদ প্রিভিউ",
+    "A sample ticket with the texts currently in the form, saved or not. Nothing is printed.": "ফর্মে এখন যা লেখা আছে (সেভ করা না হলেও) তা দিয়ে একটি নমুনা টিকিট। কিছু প্রিন্ট হবে না।",
     "Receipt sent to printer.": "রসিদ প্রিন্টারে পাঠানো হয়েছে।",
     "Recent tickets": "সাম্প্রতিক টিকিট",
     "Reports": "রিপোর্ট",

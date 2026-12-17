@@ -8,7 +8,9 @@ use App\Enums\Permission;
 use App\Filament\Support\Feedback;
 use App\Models\Booth;
 use App\Models\TollTransaction;
+use App\Services\Receipt\ReceiptData;
 use App\Services\Receipt\ReceiptPrinter;
+use App\Services\Receipt\ReceiptView;
 use App\Services\Sync\SyncService;
 use App\Support\Settings as AppSettings;
 use App\Support\Toll;
@@ -20,6 +22,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\View\View;
 use UnitEnum;
 
 /**
@@ -113,6 +116,15 @@ class Settings extends Page
                         ? Notification::make()->title(__('Sync completed.'))->success()->send()
                         : Feedback::error($result['message']);
                 }),
+            Action::make('previewReceipt')
+                ->label(__('Receipt preview'))
+                ->icon(Heroicon::OutlinedDocumentText)
+                ->color('gray')
+                ->modalDescription(__('A sample ticket with the texts currently in the form, saved or not. Nothing is printed.'))
+                ->modalWidth('md')
+                ->modalContent(fn (ReceiptView $view): View => $view->preview(ReceiptData::sample($this->data ?? [])))
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel(__('Close')),
             Action::make('testPrint')
                 ->label(__('Test print'))
                 ->icon(Heroicon::OutlinedPrinter)

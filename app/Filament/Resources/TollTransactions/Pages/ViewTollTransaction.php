@@ -26,6 +26,6 @@ class ViewTollTransaction extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return TicketActions::all();
+        return [TicketActions::previewReceipt(), ...TicketActions::all()];
     }
 }

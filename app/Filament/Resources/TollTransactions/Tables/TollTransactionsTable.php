@@ -62,6 +62,7 @@ class TollTransactionsTable
             ->filtersFormColumns(5)
             ->recordActions([
                 ViewAction::make(),
+                TicketActions::previewReceipt(),
                 TicketActions::group(),
             ]);
     }

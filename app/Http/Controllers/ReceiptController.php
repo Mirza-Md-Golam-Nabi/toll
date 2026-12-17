@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\TollTransaction;
 use App\Services\Receipt\ReceiptData;
+use App\Services\Receipt\ReceiptView;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 
@@ -12,16 +13,10 @@ use Illuminate\Support\Facades\Gate;
  */
 class ReceiptController extends Controller
 {
-    public function __invoke(TollTransaction $transaction): View
+    public function __invoke(TollTransaction $transaction, ReceiptView $view): View
     {
         Gate::authorize('view', $transaction);
 
-        return view('receipts.ticket', [
-            'receipt' => ReceiptData::fromTransaction($transaction),
-            'paperWidth' => (int) config('toll.printer.paper_width'),
-            'padding' => collect(['top', 'right', 'bottom', 'left'])
-                ->map(fn (string $side): string => max(0, (int) config("toll.printer.padding_{$side}")).'mm')
-                ->implode(' '),
-        ]);
+        return $view->page(ReceiptData::fromTransaction($transaction));
     }
 }
