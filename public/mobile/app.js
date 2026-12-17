@@ -6,7 +6,7 @@
  * unsynced records to the central server (/api/mobile/push) whenever the phone is online
  * and refreshes rates, categories and settings (/api/mobile/bootstrap).
  *
- * Receipts are printed as ESC/POS bytes, laid out for the printer an admin assigned to this
+ * Receipts (receipt-core.js) are printed as ESC/POS bytes, laid out for the printer an admin assigned to this
  * phone (paper width, characters per line — see /admin Printers), either directly with Web
  * Bluetooth (BLE printers) or through the RawBT app (classic Bluetooth, USB, LAN or WiFi printers).
  * The operator may switch printer / connection here; the choice is sent to the server on sync.
@@ -15,6 +15,7 @@
     'use strict';
 
     const { PENDING, SYNCED, FAILED, ApiError, tx, req, kvGet, byIndex } = window.TollSync;
+    const { englishName, fromTicket, escpos, html: receiptHtml } = window.TollReceipt;
     /** App\Support\MobileApp::VERSION, put on <html> by the page; shown in Settings. */
     const APP_VERSION = document.documentElement.dataset.version || '?';
     /** Regular sync cadence while the server is reachable. */
@@ -268,7 +269,6 @@
 
     // ------------------------------------------------------------------ master data helpers
     const category = (id) => state.master?.categories.find((c) => c.id === id);
-    const englishName = (c) => c?.name_en || c?.code || c?.name_bn || '';
     const categoryName = (c) => (state.lang === 'bn' ? c?.name_bn || '' : englishName(c));
 
     /** The rate in force at the given time (rates are sorted: current first, then upcoming changes). */
@@ -627,9 +627,6 @@
 
     const layout = () => ({ ...DEFAULT_LAYOUT, ...activePrinter() });
 
-    /** A layout value as a whole number between 0 and max. */
-    const spacing = (value, max) => Math.min(max, Math.max(0, Math.round(Number(value) || 0)));
-
     /** Phone's own connection, else the printer's, else the last one chosen on this phone (BLE by default). */
     const printerMode = () => (state.printer.pending ? state.printer.connection : serverPrinter().connection)
         || activePrinter()?.connection
@@ -688,150 +685,6 @@
             toast(t('printerOverridden'), 'info');
         }
     };
-
-    // ------------------------------------------------------------------ ESC/POS receipt
-
-    /** Thermal printers only print plain ASCII reliably (no Bangla glyphs). */
-    const ascii = (text) => String(text ?? '').normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
-
-    class Escpos {
-        constructor(paper = layout()) {
-            this.paper = paper;
-            this.width = paper.chars_per_line;
-            /** 80mm-class paper: bigger amount. */
-            this.wide = this.width >= 42;
-            this.bytes = [0x1b, 0x40];
-            this.lines = [];
-            this.feed(spacing(paper.feed_top, 255));
-        }
-
-        raw(...bytes) {
-            this.bytes.push(...bytes);
-
-            return this;
-        }
-
-        text(value) {
-            this.lines.push(ascii(value));
-
-            for (const ch of ascii(value)) {
-                this.bytes.push(ch.charCodeAt(0));
-            }
-
-            return this.raw(0x0a);
-        }
-
-        align(position) {
-            return this.raw(0x1b, 0x61, { left: 0, center: 1, right: 2 }[position]);
-        }
-
-        bold(on) {
-            return this.raw(0x1b, 0x45, on ? 1 : 0);
-        }
-
-        size(width, height) {
-            return this.raw(0x1d, 0x21, ((width - 1) << 4) | (height - 1));
-        }
-
-        reverse(on) {
-            return this.raw(0x1d, 0x42, on ? 1 : 0);
-        }
-
-        rule() {
-            return this.text('-'.repeat(this.width));
-        }
-
-        pair(label, value) {
-            const left = ascii(label) + ':';
-            const right = ascii(value);
-            const space = Math.max(1, this.width - left.length - right.length);
-
-            return this.text(left + ' '.repeat(space) + right);
-        }
-
-        /** ESC d n: prints and feeds n blank lines. */
-        feed(lines) {
-            return lines > 0 ? this.raw(0x1b, 0x64, lines) : this;
-        }
-
-        /** Blank lines after the receipt, then a partial cut (GS V 66 0) when the printer cuts. */
-        feedAndCut() {
-            this.feed(spacing(this.paper.feed_bottom, 255));
-
-            return this.paper.auto_cut ? this.raw(0x1d, 0x56, 0x42, 0x00) : this;
-        }
-
-        /** The receipt amount: double height, and double width too on wide paper. */
-        amount(value) {
-            return this.size(this.wide ? 2 : 1, 2).bold(true).text(value).bold(false).size(1, 1);
-        }
-
-        toUint8Array() {
-            return new Uint8Array(this.bytes);
-        }
-
-        /** The same content as plain text, for the browser print fallback. */
-        toHtml() {
-            return `<pre>${esc(this.lines.join('\n'))}</pre>`;
-        }
-    }
-
-    /** Same content and order as the server receipt (App\Services\Receipt\ReceiptData). */
-    const receiptFor = (ticket) => {
-        const settings = state.master.settings;
-        const c = category(ticket.vehicle_category_id);
-        const d = new Date(ticket.issued_at.replace(' ', 'T'));
-        const hours = d.getHours() % 12 || 12;
-
-        return {
-            title: settings.bridge_name_en,
-            subtitle: settings.bridge_name_bn,
-            header: settings.receipt_header,
-            duplicate: ticket.print_count > 1,
-            exempt: ticket.is_exempt,
-            rows: [
-                ['Ticket', ticket.ticket_no],
-                ['Date', `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(hours)}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${d.getHours() < 12 ? 'AM' : 'PM'}`],
-                ['Vehicle', englishName(c)],
-                ticket.plate_number ? ['Plate', ticket.plate_number] : null,
-                ticket.is_exempt ? ['Exempt', ticket.exempt_reason || ''] : null,
-            ].filter((row) => row && ascii(row[1]) !== ''),
-            amount: 'Tk ' + Number(ticket.amount).toFixed(2),
-            footer: settings.receipt_footer,
-            helpline: settings.helpline || null,
-        };
-    };
-
-    const escposReceipt = (receipt) => {
-        const p = new Escpos().align('center').bold(true).text(receipt.title).bold(false).text(receipt.header);
-
-        if (receipt.duplicate) {
-            p.reverse(true).text(' DUPLICATE ').reverse(false);
-        }
-
-        p.rule().align('left');
-        receipt.rows.forEach(([label, value]) => p.pair(label, value));
-        p.rule().align('center').amount((receipt.exempt ? 'EXEMPT ' : '') + receipt.amount);
-        p.text(receipt.footer);
-
-        if (receipt.helpline) {
-            p.text('Helpline: ' + receipt.helpline);
-        }
-
-        return p.feedAndCut().toUint8Array();
-    };
-
-    const htmlReceipt = (receipt) => `
-        <div class="c b">${esc(receipt.title)}</div>
-        <div class="c">${esc(receipt.subtitle)}</div>
-        <div class="c">${esc(receipt.header)}</div>
-        ${receipt.duplicate ? '<div class="c b">*** DUPLICATE ***</div>' : ''}
-        <hr>
-        ${receipt.rows.map(([label, value]) => `<div class="r"><span>${esc(label)}:</span><span class="b">${esc(value)}</span></div>`).join('')}
-        <hr>
-        <div class="c big">${receipt.exempt ? 'EXEMPT ' : ''}${esc(receipt.amount)}</div>
-        <div class="c">${esc(receipt.footer)}</div>
-        ${receipt.helpline ? `<div class="c">Helpline: ${esc(receipt.helpline)}</div>` : ''}`;
 
     // ------------------------------------------------------------------ printer transports
     const BLE_SERVICES = [
@@ -1229,7 +1082,7 @@
         window.location.href = 'intent:base64,' + btoa(binary) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
     };
 
-    /** Sizes the printed page to the printer's paper width and pads it as the printer is set up. */
+    /** Sizes the printed page to the printer's paper width; the receipt itself is styled by receipt.css. */
     const browserPrint = (html) => {
         let style = $('#print-page-style');
 
@@ -1239,10 +1092,7 @@
             document.head.appendChild(style);
         }
 
-        const paper = layout();
-        const width = Number(paper.paper_width) || DEFAULT_LAYOUT.paper_width;
-        const padding = ['padding_top', 'padding_right', 'padding_bottom', 'padding_left'].map((key) => `${spacing(paper[key], 20)}mm`).join(' ');
-        style.textContent = `@media print { @page { size: ${width}mm auto; margin: 0; } .print-area { width: ${width}mm; padding: ${padding}; } }`;
+        style.textContent = `@media print { @page { size: ${layout().paper_width}mm auto; margin: 0; } }`;
         $('#print-area').innerHTML = html;
         window.print();
     };
@@ -1271,9 +1121,9 @@
         }
     };
 
-    const print = (receipt) => send(escposReceipt(receipt), htmlReceipt(receipt));
+    const print = (receipt) => send(escpos(receipt, layout()), receiptHtml(receipt, layout()));
 
-    const printTicket = (ticket) => print(receiptFor(ticket));
+    const printTicket = (ticket) => print(fromTicket(ticket, category(ticket.vehicle_category_id), state.master.settings));
 
     // ------------------------------------------------------------------ UI helpers
     let toastTimer = null;
@@ -1783,8 +1633,7 @@
                 case 'test-print': {
                     const ok = await print({
                         title: state.master.settings.bridge_name_en,
-                        subtitle: state.master.settings.bridge_name_bn,
-                        header: 'TEST PRINT',
+                        headers: ['TEST PRINT'],
                         duplicate: false,
                         exempt: false,
                         rows: [
@@ -1795,8 +1644,7 @@
                             ['Date', stamp()],
                         ],
                         amount: 'Tk 0.00',
-                        footer: state.master.settings.receipt_footer,
-                        helpline: null,
+                        footers: [state.master.settings.receipt_footer],
                     });
                     toast(ok ? t('ok') : t('printFailed'), ok ? 'success' : 'error');
                     break;

@@ -88,7 +88,7 @@ it('signs an operator in with the mobile number and returns everything needed of
         ->assertJsonPath('data.categories.0.rates.0.amount', '50.00')
         ->assertJsonPath('data.categories.0.rates.1.amount', '60.00')
         ->assertJsonPath('data.ticket_sequence.last', 0)
-        ->assertJsonStructure(['data' => ['booth', 'shifts', 'settings' => ['bridge_name_en', 'receipt_header']]]);
+        ->assertJsonStructure(['data' => ['booth', 'shifts', 'settings' => ['bridge_name_en', 'bridge_name_width', 'bridge_name_height', 'receipt_lessee', 'receipt_division', 'receipt_items', 'receipt_header']]]);
 
     expect(AuditLog::query()->where('event', AuditEvent::Login)->where('auditable_id', $device->id)->exists())->toBeTrue();
 });
@@ -303,6 +303,8 @@ it('serves the installable app shell', function () {
         ->assertOk()
         ->assertSee('/mobile/manifest.webmanifest')
         ->assertSee('/mobile/sync-core.js?v='.MobileApp::VERSION)
+        ->assertSee('/mobile/receipt.css?v='.MobileApp::VERSION)
+        ->assertSee('/mobile/receipt-core.js?v='.MobileApp::VERSION)
         ->assertSee('/mobile/app.js?v='.MobileApp::VERSION);
 
     expect(file_get_contents(public_path('mobile/sw.js')))

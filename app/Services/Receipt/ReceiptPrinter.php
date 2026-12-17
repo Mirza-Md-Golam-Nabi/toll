@@ -46,37 +46,14 @@ class ReceiptPrinter
 
     private function render(Printer $printer, ReceiptData $receipt): void
     {
-        $width = (int) config('toll.printer.chars_per_line');
-
         $this->feed($printer, (int) config('toll.printer.feed_top'));
-        $printer->setJustification(Printer::JUSTIFY_CENTER);
-        $printer->selectPrintMode(Printer::MODE_EMPHASIZED);
-        $printer->text($receipt->title."\n");
-        $printer->selectPrintMode();
-        $printer->text($receipt->header."\n");
 
-        if ($receipt->duplicate) {
-            $printer->setReverseColors(true);
-            $printer->text(" DUPLICATE \n");
-            $printer->setReverseColors(false);
-        }
-
-        $printer->text(str_repeat('-', $width)."\n");
-        $printer->setJustification(Printer::JUSTIFY_LEFT);
-
-        foreach ($receipt->rows as [$label, $value]) {
-            $printer->text($this->line($label, $value, $width));
-        }
-
-        $printer->text(str_repeat('-', $width)."\n");
-        $printer->setJustification(Printer::JUSTIFY_CENTER);
-        $printer->selectPrintMode(Printer::MODE_DOUBLE_HEIGHT | Printer::MODE_EMPHASIZED);
-        $printer->text(($receipt->exempt ? 'EXEMPT ' : '').$receipt->amount."\n");
-        $printer->selectPrintMode();
-        $printer->text($receipt->footer."\n");
-
-        if ($receipt->helpline) {
-            $printer->text('Helpline: '.$receipt->helpline."\n");
+        foreach (ReceiptLayout::lines($receipt, ReceiptPaper::boothPc(isDirect: true)->charsPerLine) as $line) {
+            $printer->setJustification($line['center'] ? Printer::JUSTIFY_CENTER : Printer::JUSTIFY_LEFT);
+            $printer->setEmphasis($line['bold']);
+            $printer->setTextSize($line['width'], $line['height']);
+            $printer->setReverseColors($line['reverse']);
+            $printer->text($line['text']."\n");
         }
 
         $this->feed($printer, (int) config('toll.printer.feed_bottom'));
@@ -89,15 +66,6 @@ class ReceiptPrinter
         if ($lines > 0) {
             $printer->feed(min($lines, 255));
         }
-    }
-
-    /** "Label: ........ value" padded to the paper width. */
-    private function line(string $label, string $value, int $width): string
-    {
-        $label .= ':';
-        $space = max(1, $width - mb_strlen($label) - mb_strlen($value));
-
-        return $label.str_repeat(' ', $space).$value."\n";
     }
 
     private function connector(): PrintConnector

@@ -9,6 +9,7 @@
     <link rel="manifest" href="/mobile/manifest.webmanifest">
     <link rel="icon" href="/mobile/icons/icon-192.png">
     <link rel="stylesheet" href="/mobile/app.css?v={{ $version }}">
+    <link rel="stylesheet" href="/mobile/receipt.css?v={{ $version }}">
 </head>
 <body>
     <noscript>JavaScript is required.</noscript>
@@ -17,6 +18,7 @@
     <div id="modal-root"></div>
     <div id="print-area" class="print-area" aria-hidden="true"></div>
     <script src="/mobile/sync-core.js?v={{ $version }}" defer></script>
+    <script src="/mobile/receipt-core.js?v={{ $version }}" defer></script>
     <script src="/mobile/app.js?v={{ $version }}" defer></script>
 </body>
 </html>

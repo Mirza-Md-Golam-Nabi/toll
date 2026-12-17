@@ -2,11 +2,14 @@
 
 namespace App\Services\Receipt;
 
+use App\Enums\AppMode;
+use App\Models\TollTransaction;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 
 /**
- * Renders the receipt as HTML: the browser-printable page, or an on-screen preview that
- * never prints. Both share the same markup, so the preview cannot drift from the receipt.
+ * Renders the receipt as a page: printed by the booth PC's browser, or shown in a preview
+ * (the same page, without the print command) on the paper the ticket is really printed on.
  */
 class ReceiptView
 {
@@ -14,25 +17,52 @@ class ReceiptView
 
     public function page(ReceiptData $receipt): View
     {
-        return view('receipts.ticket', $this->data($receipt, showSubtitle: true));
+        return $this->ticketPage($receipt, ReceiptPaper::boothPc(isDirect: false), autoPrint: true);
     }
 
-    /** The thermal printer cannot print the Bangla name, so a direct-print preview leaves it out. */
-    public function preview(ReceiptData $receipt): View
+    public function previewTicket(TollTransaction $transaction): View
     {
-        return view('receipts.preview', $this->data($receipt, showSubtitle: ! $this->printer->isDirect()));
+        return $this->preview(ReceiptData::fromTransaction($transaction), collect([
+            $transaction->mobile_device_id ? ReceiptPaper::forPhone($transaction->mobileDevice) : $this->boothPcPaper(),
+        ]));
     }
 
-    /** @return array{receipt: ReceiptData, showSubtitle: bool, paperWidth: int, padding: string} */
-    private function data(ReceiptData $receipt, bool $showSubtitle): array
+    /**
+     * A sample ticket with the given settings, once for every paper size in use.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function previewSettings(array $settings): View
     {
-        return [
-            'receipt' => $receipt,
-            'showSubtitle' => $showSubtitle,
-            'paperWidth' => (int) config('toll.printer.paper_width'),
-            'padding' => collect(['top', 'right', 'bottom', 'left'])
-                ->map(fn (string $side): string => max(0, (int) config("toll.printer.padding_{$side}")).'mm')
-                ->implode(' '),
-        ];
+        return $this->preview(
+            ReceiptData::sample($settings),
+            AppMode::isBooth() ? collect([$this->boothPcPaper()]) : ReceiptPaper::ofPhones(),
+        );
+    }
+
+    /** @param  Collection<int, ReceiptPaper>  $papers */
+    private function preview(ReceiptData $receipt, Collection $papers): View
+    {
+        return view('receipts.preview', [
+            'pages' => $papers->map(fn (ReceiptPaper $paper): array => [
+                'html' => $this->ticketPage($receipt, $paper, autoPrint: false)->render(),
+                'width' => $paper->width,
+            ])->all(),
+        ]);
+    }
+
+    private function boothPcPaper(): ReceiptPaper
+    {
+        return ReceiptPaper::boothPc($this->printer->isDirect());
+    }
+
+    private function ticketPage(ReceiptData $receipt, ReceiptPaper $paper, bool $autoPrint): View
+    {
+        return view('receipts.ticket', [
+            'ticketNo' => $receipt->ticketNo,
+            'lines' => ReceiptLayout::lines($receipt, $paper->charsPerLine),
+            'paper' => $paper,
+            'autoPrint' => $autoPrint,
+        ]);
     }
 }

@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\ReceiptItem;
+
 return [
 
     /*
@@ -43,9 +45,16 @@ return [
     'defaults' => [
         'bridge_name_bn' => 'সৈয়দ মাছ-উদ রুমী সেতু',
         'bridge_name_en' => 'Syed Mash-ud Rumi Bridge',
+        // Letter size of the bridge name on the receipt, 1 to 4 times the normal width / height.
+        'bridge_name_width' => 1,
+        'bridge_name_height' => 1,
+        'receipt_lessee' => 'Lessee: M/S Three Star Agro Industries',
+        'receipt_division' => 'Roads Division, Kushtia',
         'receipt_header' => 'TOLL RECEIPT',
         'receipt_footer' => 'Thank you. Have a safe journey.',
         'helpline' => '',
         'currency' => '৳',
+        // What is printed on the receipt, comma separated (App\Enums\ReceiptItem).
+        'receipt_items' => implode(',', ReceiptItem::values()),
     ],
 ];

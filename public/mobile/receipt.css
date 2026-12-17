@@ -1,0 +1,18 @@
+/*
+ * The receipt as a thermal printer prints it: a 12x24-dot font at 8 dots/mm, so a character is
+ * 1.5mm wide. Used by the phone app's browser print and, inlined, by the booth PC's print page
+ * and the admin preview (resources/views/receipts/ticket.blade.php).
+ */
+.receipt {
+    box-sizing: border-box; width: var(--paper); padding: var(--padding); overflow: hidden; background: #fff; color: #000;
+    font-family: 'Courier New', 'Liberation Mono', monospace; font-weight: 600;
+}
+/* --w / --h: letter width and height, as a multiple of the normal size (ESC/POS GS !). */
+.receipt__line {
+    width: calc(var(--char) * var(--chars)); height: calc(var(--char) * 2.5 * var(--h)); margin: 0 auto;
+    font-size: calc(var(--char) * var(--w) / .6); line-height: calc(var(--char) * 2.5 * var(--w)); white-space: pre;
+}
+.receipt__line span { display: inline-block; transform: scaleY(calc(var(--h) / var(--w))); transform-origin: top; }
+.receipt .is-center { text-align: center; }
+.receipt .is-bold { font-weight: 900; -webkit-text-stroke: .03em; }
+.receipt .is-reverse span { background: #000; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

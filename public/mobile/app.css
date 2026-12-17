@@ -201,17 +201,12 @@ table.summary tfoot td { font-weight: 800; border-bottom: 0; }
 .login__brand img { width: 72px; height: 72px; border-radius: 20px; box-shadow: 0 10px 24px -10px rgb(15 118 110 / .8); }
 .login__brand h1 { margin: 0; font-size: 1.3rem; }
 
-/* ---------- Browser print fallback (page width set from the printer's paper, see browserPrint) ---------- */
+/* ---------- Browser print fallback (page width set from the printer's paper, see browserPrint; the receipt itself: receipt.css) ---------- */
 .print-area { display: none; }
 
 @media print {
     @page { size: 80mm auto; margin: 0; }
     body { background: #fff; }
     body > *:not(.print-area) { display: none !important; }
-    .print-area { display: block; width: 80mm; padding: 3mm; font-family: 'Courier New', monospace; font-size: 11px; color: #000; }
-    .print-area .c { text-align: center; }
-    .print-area .b { font-weight: 700; }
-    .print-area .big { font-size: 18px; font-weight: 800; }
-    .print-area hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
-    .print-area .r { display: flex; justify-content: space-between; gap: 6px; }
+    .print-area { display: block; }
 }

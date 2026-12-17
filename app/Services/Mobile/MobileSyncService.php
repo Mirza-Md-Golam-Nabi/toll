@@ -61,7 +61,7 @@ class MobileSyncService
             'shifts' => Shift::query()->active()->orderBy('sort_order')->get(['id', 'name', 'start_time', 'end_time'])->toArray(),
             'categories' => $this->categories(),
             'settings' => collect(Settings::all())
-                ->only(['bridge_name_bn', 'bridge_name_en', 'receipt_header', 'receipt_footer', 'helpline', 'currency'])
+                ->only(['bridge_name_bn', 'bridge_name_en', 'bridge_name_width', 'bridge_name_height', 'receipt_lessee', 'receipt_division', 'receipt_items', 'receipt_header', 'receipt_footer', 'helpline', 'currency'])
                 ->all(),
             'ticket_sequence' => [
                 'date' => $today->format('ymd'),

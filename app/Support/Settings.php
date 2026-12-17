@@ -14,9 +14,10 @@ class Settings
 
     public static function all(): array
     {
-        return Cache::rememberForever(self::CACHE_KEY, fn (): array => array_merge(
-            config('toll.defaults'),
-            array_filter(Setting::query()->pluck('value', 'key')->all(), fn ($value) => $value !== null),
+        // The defaults stay out of the cache, so settings added by an update work right away.
+        return array_merge(config('toll.defaults'), Cache::rememberForever(
+            self::CACHE_KEY,
+            fn (): array => array_filter(Setting::query()->pluck('value', 'key')->all(), fn ($value) => $value !== null),
         ));
     }
 

@@ -6,8 +6,8 @@
  * the internet is back (even with the app closed) and it pushes them to the central server.
  * Bump CACHE_VERSION (and App\Support\MobileApp::VERSION) after changing the app files.
  */
-const CACHE_VERSION = 'toll-mobile-1.2.10';
-const ASSET_VERSION = '1.2.10';
+const CACHE_VERSION = 'toll-mobile-1.3.0';
+const ASSET_VERSION = '1.3.0';
 
 importScripts('/mobile/sync-core.js?v=' + ASSET_VERSION);
 
@@ -15,6 +15,8 @@ const SHELL = [
     '/mobile/app',
     '/mobile/app.css?v=' + ASSET_VERSION,
     '/mobile/sync-core.js?v=' + ASSET_VERSION,
+    '/mobile/receipt.css?v=' + ASSET_VERSION,
+    '/mobile/receipt-core.js?v=' + ASSET_VERSION,
     '/mobile/app.js?v=' + ASSET_VERSION,
     '/mobile/manifest.webmanifest',
     '/mobile/icons/icon-192.png',

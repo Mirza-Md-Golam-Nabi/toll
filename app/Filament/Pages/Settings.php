@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\AppMode;
 use App\Enums\NavigationGroup;
 use App\Enums\Permission;
+use App\Enums\ReceiptItem;
 use App\Filament\Support\Feedback;
 use App\Models\Booth;
 use App\Models\TollTransaction;
@@ -16,6 +17,7 @@ use App\Support\Settings as AppSettings;
 use App\Support\Toll;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -58,7 +60,34 @@ class Settings extends Page
 
     public function mount(): void
     {
-        $this->form->fill(AppSettings::all());
+        $this->form->fill([...AppSettings::all(), 'receipt_items' => $this->savedReceiptItems()]);
+    }
+
+    public function hydrate(): void
+    {
+        $this->ensureReceiptItemsAreListed();
+    }
+
+    public function updated(): void
+    {
+        $this->ensureReceiptItemsAreListed();
+    }
+
+    /**
+     * A page left open since before an update has no receipt items in its state. Without a list the
+     * checkboxes act as one (a single true / false), so every tick would select them all.
+     */
+    private function ensureReceiptItemsAreListed(): void
+    {
+        if (! is_array($this->data['receipt_items'] ?? null)) {
+            $this->data = [...AppSettings::all(), ...array_filter($this->data ?? [], is_string(...)), 'receipt_items' => $this->savedReceiptItems()];
+        }
+    }
+
+    /** @return list<string> */
+    private function savedReceiptItems(): array
+    {
+        return explode(',', AppSettings::get('receipt_items'));
     }
 
     public function form(Schema $schema): Schema
@@ -73,19 +102,59 @@ class Settings extends Page
                     ->components([
                         TextInput::make('bridge_name_bn')->label('Bridge name (Bangla)')->required()->maxLength(120),
                         TextInput::make('bridge_name_en')->label('Bridge name (English)')->required()->maxLength(120),
+                        self::nameSizeInput('bridge_name_width', 'Bridge name letter width'),
+                        self::nameSizeInput('bridge_name_height', 'Bridge name letter height'),
+                        TextInput::make('receipt_lessee')->label('Lessee line')->maxLength(64),
+                        TextInput::make('receipt_division')->label('Division line')->maxLength(64),
                         TextInput::make('receipt_header')->label('Receipt header')->required()->maxLength(40),
                         TextInput::make('receipt_footer')->label('Receipt footer')->maxLength(64),
                         TextInput::make('helpline')->label('Helpline')->tel()->maxLength(20),
                         TextInput::make('currency')->label('Currency symbol')->required()->maxLength(5),
                     ]),
+                Section::make(__('Printed on the receipt'))
+                    ->description(__('Only the ticked items are printed, on phones and booth PCs alike. The printer cannot print Bangla letters, so write the receipt texts in English.'))
+                    ->components([
+                        CheckboxList::make('receipt_items')
+                            ->hiddenLabel()
+                            ->validationAttribute(__('Printed on the receipt'))
+                            ->options(ReceiptItem::options())
+                            ->columns(['default' => 2, 'md' => 3])
+                            ->bulkToggleable()
+                            ->required(),
+                    ]),
             ]);
+    }
+
+    /** Letter size of the bridge name on the receipt, as a multiple of the normal size. */
+    private static function nameSizeInput(string $name, string $label): TextInput
+    {
+        return TextInput::make($name)
+            ->label($label)
+            ->numeric()
+            ->integer()
+            ->minValue(1)
+            ->maxValue(ReceiptData::MAX_TITLE_SIZE)
+            ->prefix('×')
+            ->required()
+            ->helperText(__('On the receipt: 1 = normal, up to :max times larger.', ['max' => ReceiptData::MAX_TITLE_SIZE]));
     }
 
     public function save(): void
     {
-        AppSettings::set($this->form->getState());
+        AppSettings::set($this->settingsFrom($this->form->getState()));
 
         Notification::make()->title(__('Settings saved.'))->success()->send();
+    }
+
+    /**
+     * Form data as it is stored: the receipt items comma separated, in printing order.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function settingsFrom(array $data): array
+    {
+        return [...$data, 'receipt_items' => implode(',', array_intersect(ReceiptItem::values(), $data['receipt_items'] ?? []))];
     }
 
     /** @return array<string, string> */
@@ -122,7 +191,7 @@ class Settings extends Page
                 ->color('gray')
                 ->modalDescription(__('A sample ticket with the texts currently in the form, saved or not. Nothing is printed.'))
                 ->modalWidth('md')
-                ->modalContent(fn (ReceiptView $view): View => $view->preview(ReceiptData::sample($this->data ?? [])))
+                ->modalContent(fn (ReceiptView $view): View => $view->previewSettings($this->settingsFrom($this->data ?? [])))
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel(__('Close')),
             Action::make('testPrint')

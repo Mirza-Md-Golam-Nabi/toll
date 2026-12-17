@@ -9,7 +9,6 @@ use App\Models\TollTransaction;
 use App\Models\User;
 use App\Models\VehicleCategory;
 use App\Services\ApprovalService;
-use App\Services\Receipt\ReceiptData;
 use App\Services\Receipt\ReceiptView;
 use App\Services\TollTransactionService;
 use Filament\Actions\Action;
@@ -45,7 +44,7 @@ final class TicketActions
             ->color('gray')
             ->authorize('view')
             ->modalWidth('md')
-            ->modalContent(fn (TollTransaction $record): View => app(ReceiptView::class)->preview(ReceiptData::fromTransaction($record)))
+            ->modalContent(fn (TollTransaction $record): View => app(ReceiptView::class)->previewTicket($record))
             ->modalSubmitAction(false)
             ->modalCancelActionLabel(__('Close'));
     }

@@ -2,58 +2,75 @@
 
 namespace App\Services\Receipt;
 
+use App\Enums\ReceiptItem;
 use App\Enums\TransactionStatus;
 use App\Models\TollTransaction;
 use App\Models\VehicleCategory;
 use App\Support\Settings;
 
 /**
- * Printer-agnostic receipt content. Both the ESC/POS printer and the browser
- * receipt view render from this, so the receipt layout is defined only once.
+ * What is on a receipt, with the items chosen on the Settings page. ReceiptLayout turns it into
+ * printed lines. Same as fromTicket() in public/mobile/receipt-core.js.
  */
 final readonly class ReceiptData
 {
+    /** Largest bridge name: thermal printers only enlarge letters in whole steps. */
+    public const MAX_TITLE_SIZE = 4;
+
     /**
-     * @param  array<int, array{0: string, 1: string}>  $rows  label => value pairs
+     * @param  list<string>  $headers  lines below the title
+     * @param  list<array{0: string, 1: string}>  $rows  label => value pairs
+     * @param  list<string>  $footers
      */
     public function __construct(
         public string $title,
-        public string $subtitle,
-        public string $header,
+        public int $titleWidth,
+        public int $titleHeight,
+        public array $headers,
         public array $rows,
         public string $amount,
-        public string $footer,
-        public ?string $helpline,
+        public array $footers,
         public string $ticketNo,
         public bool $duplicate,
         public bool $exempt,
     ) {}
 
-    /** @param  array<string, mixed>|null  $settings  receipt texts to use instead of the saved settings */
+    /** @param  array<string, mixed>|null  $settings  receipt settings to use instead of the saved ones */
     public static function fromTransaction(TollTransaction $transaction, ?array $settings = null): self
     {
         $settings ??= Settings::all();
         $transaction->loadMissing(['category:id,code,name_en,name_bn']);
 
-        $rows = array_filter([
-            ['Ticket', $transaction->ticket_no],
-            ['Date', $transaction->issued_at->format('d/m/Y h:i:s A')],
-            ['Vehicle', $transaction->category->english_name],
-            $transaction->plate_number ? ['Plate', $transaction->plate_number] : null,
-            $transaction->status === TransactionStatus::Exempt ? ['Exempt', (string) $transaction->exempt_reason] : null,
-        ]);
+        $isExempt = $transaction->status === TransactionStatus::Exempt;
+        $items = explode(',', $settings['receipt_items']);
+        $pick = fn (ReceiptItem $item, ?string $value): string => in_array($item->value, $items, true) ? (string) $value : '';
+
+        $size = fn (string $key): int => min(self::MAX_TITLE_SIZE, max(1, (int) $settings[$key]));
 
         return new self(
-            title: $settings['bridge_name_en'],
-            subtitle: $settings['bridge_name_bn'],
-            header: $settings['receipt_header'],
-            rows: array_values($rows),
-            amount: 'Tk '.number_format((float) $transaction->amount, 2),
-            footer: $settings['receipt_footer'],
-            helpline: $settings['helpline'] ?: null,
+            title: $pick(ReceiptItem::BridgeName, $settings['bridge_name_en']),
+            titleWidth: $size('bridge_name_width'),
+            titleHeight: $size('bridge_name_height'),
+            headers: [
+                $pick(ReceiptItem::Lessee, $settings['receipt_lessee']),
+                $pick(ReceiptItem::Division, $settings['receipt_division']),
+                $pick(ReceiptItem::Header, $settings['receipt_header']),
+            ],
+            rows: [
+                ['Ticket', $pick(ReceiptItem::TicketNo, $transaction->ticket_no)],
+                ['Date', $pick(ReceiptItem::Date, $transaction->issued_at->format('d/m/Y h:i:s A'))],
+                ['Vehicle', $pick(ReceiptItem::Vehicle, $transaction->category->english_name)],
+                ['Plate', $pick(ReceiptItem::Plate, $transaction->plate_number)],
+                ['Exempt', $isExempt ? $pick(ReceiptItem::ExemptReason, $transaction->exempt_reason) : ''],
+            ],
+            amount: $pick(ReceiptItem::Amount, 'Tk '.number_format((float) $transaction->amount, 2, '.', '')),
+            footers: [
+                $pick(ReceiptItem::Footer, $settings['receipt_footer']),
+                $pick(ReceiptItem::Helpline, $settings['helpline'] ? 'Helpline: '.$settings['helpline'] : ''),
+            ],
             ticketNo: $transaction->ticket_no,
             duplicate: $transaction->print_count > 1,
-            exempt: $transaction->status === TransactionStatus::Exempt,
+            exempt: $isExempt,
         );
     }
 
