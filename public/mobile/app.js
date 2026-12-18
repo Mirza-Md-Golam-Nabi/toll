@@ -25,6 +25,10 @@
     const RETRY_MAX_MS = 300000;
     /** Wait this long when the service worker is already pushing. */
     const LOCK_RETRY_MS = 4000;
+    /** Ask the server for a new app version at most this often (the browser alone checks only when the app is opened). */
+    const UPDATE_CHECK_MS = 5 * 60 * 1000;
+    /** A downloaded update waits for a quiet moment; look again this often. */
+    const UPDATE_RETRY_MS = 3000;
     const KEEP_SYNCED_DAYS = 7;
 
     // ------------------------------------------------------------------ i18n
@@ -440,6 +444,7 @@
             state.lastError = null;
             await kvSet('last_sync', state.lastSync);
             setConnection('online');
+            checkForUpdate();
 
             if (manual) {
                 toast(t('syncDone'), 'success');
@@ -1713,13 +1718,66 @@
         }
     });
 
+    // ------------------------------------------------------------------ app updates
+    let lastUpdateCheck = 0;
+    let reloadScheduled = false;
+
+    /**
+     * Asks the browser to fetch sw.js again. The app stays open all day, so without this a new
+     * version reaches the phone only when the operator closes and reopens the app.
+     */
+    const checkForUpdate = () => {
+        if (Date.now() - lastUpdateCheck < UPDATE_CHECK_MS) {
+            return;
+        }
+
+        lastUpdateCheck = Date.now();
+        navigator.serviceWorker?.getRegistration('/mobile/')
+            .then((registration) => registration?.update())
+            .catch(() => {});
+    };
+
+    /** True when a reload loses nothing: no ticket being issued or printed, no dialog, no plate typed, no sync running. */
+    const isQuietMoment = () => !state.busy
+        && !state.syncing
+        && !ble.writing
+        && !ble.connecting
+        && $('#modal-root').children.length === 0
+        && !$('#plate')?.value.trim();
+
+    /** Loads the new version (served by the new service worker) as soon as the operator is not in the middle of something. */
+    const reloadWhenQuiet = () => {
+        if (isQuietMoment()) {
+            window.location.reload();
+        } else {
+            setTimeout(reloadWhenQuiet, UPDATE_RETRY_MS);
+        }
+    };
+
+    /** The new service worker took over (it deleted the old cache): this page still runs the old code. */
+    const reloadOnNewVersion = () => {
+        // On the very first visit the worker takes over a page that had none: nothing old to replace.
+        const hadWorker = Boolean(navigator.serviceWorker?.controller);
+
+        navigator.serviceWorker?.addEventListener('controllerchange', () => {
+            if (!hadWorker || reloadScheduled) {
+                return;
+            }
+
+            reloadScheduled = true;
+            reloadWhenQuiet();
+        });
+    };
+
     /** Keeps the screen awake while collecting. */
     const keepScreenOn = () => navigator.wakeLock?.request('screen').catch(() => {});
 
     // ------------------------------------------------------------------ boot
     const boot = async () => {
         if ('serviceWorker' in navigator) {
+            reloadOnNewVersion();
             navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' }).catch(() => {});
+            lastUpdateCheck = Date.now();
         }
 
         navigator.storage?.persist?.().catch(() => {});
