@@ -331,5 +331,15 @@
     "Shift sessions": "শিফট সেশন",
     "Toll transactions": "টোল লেনদেন",
     "Mobile devices": "মোবাইল ডিভাইস",
-    "Close": "বন্ধ করুন"
+    "Close": "বন্ধ করুন",
+    "Data retention": "ডেটা সংরক্ষণের মেয়াদ",
+    "Old tickets are deleted every night to keep the database small. Only the tickets are removed; shift summaries and the audit trail are kept.": "ডেটাবেজ ছোট রাখতে প্রতি রাতে পুরোনো টিকিট মুছে ফেলা হয়। শুধু টিকিটগুলোই মোছা হয়; শিফটের সারসংক্ষেপ ও অডিট ট্রেইল থেকে যায়।",
+    "Delete old tickets automatically": "পুরোনো টিকিট স্বয়ংক্রিয়ভাবে মুছে ফেলুন",
+    "Days of tickets to keep": "কত দিনের টিকিট রাখা হবে",
+    "days": "দিন",
+    "Only this many days of the most recent tickets are kept; anything older is deleted.": "শুধু সাম্প্রতিক এই কয়দিনের টিকিট রাখা হয়; এর চেয়ে পুরোনো সব মুছে ফেলা হয়।",
+    "Delete tickets": "টিকিট মুছুন",
+    "Delete the tickets of this shift?": "এই শিফটের টিকিটগুলো মুছে ফেলবেন?",
+    "Every ticket of this shift is permanently deleted to free up space. The shift summary stays. This cannot be undone.": "জায়গা খালি করতে এই শিফটের প্রতিটি টিকিট স্থায়ীভাবে মুছে ফেলা হবে। শিফটের সারসংক্ষেপ থেকে যাবে। এটি আর ফেরানো যাবে না।",
+    ":count ticket deleted.|:count tickets deleted.": ":count টি টিকিট মোছা হয়েছে।|:count টি টিকিট মোছা হয়েছে।"
 }

@@ -19,6 +19,7 @@ use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
@@ -121,6 +122,26 @@ class Settings extends Page
                             ->columns(['default' => 2, 'md' => 3])
                             ->bulkToggleable()
                             ->required(),
+                    ]),
+                Section::make(__('Data retention'))
+                    ->description(__('Old tickets are deleted every night to keep the database small. Only the tickets are removed; shift summaries and the audit trail are kept.'))
+                    ->columns(2)
+                    ->components([
+                        Toggle::make('retention_enabled')
+                            ->label(__('Delete old tickets automatically'))
+                            ->default(true)
+                            ->live(),
+                        TextInput::make('retention_days')
+                            ->label(__('Days of tickets to keep'))
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(3650)
+                            ->suffix(__('days'))
+                            ->required(fn (callable $get): bool => (bool) $get('retention_enabled'))
+                            ->disabled(fn (callable $get): bool => ! $get('retention_enabled'))
+                            ->dehydrated()
+                            ->helperText(__('Only this many days of the most recent tickets are kept; anything older is deleted.')),
                     ]),
             ]);
     }

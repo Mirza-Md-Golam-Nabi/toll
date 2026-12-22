@@ -2,15 +2,19 @@
 
 namespace App\Filament\Actions;
 
+use App\Enums\Permission;
 use App\Filament\Support\Feedback;
 use App\Filament\Support\Fields;
 use App\Models\Shift;
 use App\Models\ShiftSession;
 use App\Models\User;
+use App\Services\RetentionService;
 use App\Services\ShiftService;
+use App\Support\Toll;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 
 /**
@@ -65,6 +69,34 @@ final class ShiftActions
                 __('Shift closed.'),
                 $action,
             ));
+    }
+
+    /**
+     * Permanently delete every ticket of a closed shift to free up space. The shift summary and the
+     * audit trail are kept, and a running shift can never be cleared.
+     */
+    public static function deleteTickets(): Action
+    {
+        return Action::make('deleteTickets')
+            ->label(__('Delete tickets'))
+            ->icon(Heroicon::OutlinedTrash)
+            ->color('danger')
+            ->visible(fn (ShiftSession $record): bool => ! $record->isOpen() && Toll::userCan(Permission::DeleteTransactions))
+            ->requiresConfirmation()
+            ->modalHeading(__('Delete the tickets of this shift?'))
+            ->modalDescription(__('Every ticket of this shift is permanently deleted to free up space. The shift summary stays. This cannot be undone.'))
+            ->modalSubmitActionLabel(__('Delete tickets'))
+            ->action(function (ShiftSession $record): void {
+                /** @var User $user */
+                $user = auth()->user();
+
+                $deleted = app(RetentionService::class)->purgeSession($record, $user);
+
+                Notification::make()
+                    ->title(trans_choice(':count ticket deleted.|:count tickets deleted.', $deleted, ['count' => $deleted]))
+                    ->success()
+                    ->send();
+            });
     }
 
     public static function recordCash(): Action
