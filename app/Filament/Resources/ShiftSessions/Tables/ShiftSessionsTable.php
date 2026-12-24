@@ -7,6 +7,7 @@ use App\Enums\ShiftStatus;
 use App\Filament\Actions\ShiftActions;
 use App\Filament\Support\Columns;
 use App\Support\Toll;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -61,11 +62,13 @@ class ShiftSessionsTable
                 SelectFilter::make('user_id')->label('Operator')->relationship('user', 'name')->preload(),
             ])
             ->recordActions([
-                ViewAction::make(),
-                ShiftActions::close(),
-                ShiftActions::recordCash(),
-                ShiftActions::deleteTickets(),
-                ShiftActions::delete(),
+                ActionGroup::make([
+                    ViewAction::make(),
+                    ShiftActions::close(),
+                    ShiftActions::recordCash(),
+                    ShiftActions::deleteTickets(),
+                    ShiftActions::delete(),
+                ])->tooltip(__('Actions')),
             ]);
     }
 }
