@@ -33,7 +33,7 @@ it('issues a paid ticket at the current rate with a sequential ticket number', f
         ->and($first->ticket_no)->toBe(config('toll.booth_code').'-'.now()->format('ymd').'-000001')
         ->and($second->ticket_no)->toEndWith('-000002')
         ->and(Vehicle::query()->where('plate_number', 'DHAKA METRO-GA 12-3456')->value('pass_count'))->toBe(1)
-        ->and(AuditLog::query()->where('event', AuditEvent::TicketIssued)->count())->toBe(2);
+        ->and(AuditLog::query()->where('event', AuditEvent::TicketIssued)->count())->toBe(0);
 });
 
 it('counts repeat passes of the same plate', function () {
@@ -111,9 +111,10 @@ it('marks reprints and refuses to touch voided tickets', function () {
     openShift($this->setup);
     $ticket = $this->service->issue($this->setup->operator, $this->setup->car);
 
-    $this->service->registerReprint($ticket, $this->setup->operator);
-    expect($ticket->fresh()->print_count)->toBe(2);
+    $this->service->registerReprint($ticket);
+    expect($ticket->fresh()->print_count)->toBe(2)
+        ->and(AuditLog::query()->where('event', AuditEvent::TicketReprinted)->count())->toBe(0);
 
     $this->service->void($ticket, 'Test', $this->setup->manager, $this->setup->manager);
-    $this->service->registerReprint($ticket->fresh(), $this->setup->operator);
+    $this->service->registerReprint($ticket->fresh());
 })->throws(TollException::class);

@@ -189,7 +189,7 @@ it('stores offline shifts and tickets idempotently under the phone, its booth an
         ->and($storedSession->mobile_device_id)->toBe($phone->device->id)
         ->and($storedSession->status)->toBe(ShiftStatus::Open)
         ->and(Vehicle::query()->where('plate_number', 'DHAKA METRO-GA 11-2222')->value('pass_count'))->toBe(1)
-        ->and(AuditLog::query()->where('event', AuditEvent::TicketIssued)->count())->toBe(2)
+        ->and(AuditLog::query()->where('event', AuditEvent::TicketIssued)->count())->toBe(0)
         ->and($phone->device->fresh()->last_synced_at)->not->toBeNull();
 
     $this->getJson('/api/mobile/bootstrap', $phone->headers)->assertJsonPath('data.ticket_sequence.last', 2);
@@ -239,7 +239,7 @@ it('records exempt passes at zero and keeps reprint counts', function () {
         ->and((float) $stored->amount)->toBe(0.0)
         ->and($stored->exempt_reason)->toBe('Patient')
         ->and($stored->print_count)->toBe(2)
-        ->and(AuditLog::query()->where('event', AuditEvent::TicketReprinted)->count())->toBe(1);
+        ->and(AuditLog::query()->where('event', AuditEvent::TicketReprinted)->count())->toBe(0);
 });
 
 it('rejects tickets of another phone, foreign ticket numbers and duplicates without losing the rest', function () {

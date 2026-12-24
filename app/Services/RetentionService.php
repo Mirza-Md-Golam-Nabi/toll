@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\AppMode;
 use App\Enums\AuditEvent;
 use App\Enums\ShiftStatus;
+use App\Models\AuditLog;
 use App\Models\ShiftSession;
 use App\Models\TollTransaction;
 use App\Models\User;
@@ -13,14 +14,15 @@ use App\Support\Toll;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Keeps the database small by removing old toll transactions. Only the ticket rows are deleted;
- * shift session summaries and the audit trail are never touched, so the system still has a record
- * of how many shifts ran and who worked them.
+ * Keeps the database small by removing old toll transactions, the shift sessions they belonged to
+ * and old audit log entries.
  *
- * Two entry points: pruneExpired() runs daily on a retention window the admin sets, and
- * purgeSession() lets an admin clear the tickets of one closed shift by hand.
+ * The daily job runs pruneExpired(), pruneExpiredSessions() and pruneExpiredAuditLogs() on a
+ * retention window the admin sets. By hand, an admin can clear the tickets of one closed shift with purgeSession(), or remove
+ * the closed shift together with its tickets with deleteSession().
  */
 class RetentionService
 {
@@ -76,6 +78,101 @@ class RetentionService
     }
 
     /**
+     * Delete every expired shift session: closed before the retention cutoff and with no tickets
+     * left. Run it after pruneExpired(), which removes their tickets first; a session whose tickets
+     * were kept (for example not yet synced) is kept with them. On a syncing booth, sessions not yet
+     * delivered to central are kept too.
+     *
+     * @return int the number of shift sessions deleted
+     */
+    public function pruneExpiredSessions(?CarbonInterface $now = null): int
+    {
+        $cutoff = $this->cutoff($now);
+
+        $deleted = $this->deleteIn(
+            $this->keepUnsynced(
+                ShiftSession::query()
+                    ->where('status', '!=', ShiftStatus::Open->value)
+                    ->where(fn (Builder $query) => $query
+                        ->where('closed_at', '<', $cutoff)
+                        ->orWhere(fn (Builder $query) => $query->whereNull('closed_at')->where('opened_at', '<', $cutoff)))
+                    ->whereDoesntHave('transactions')
+            )
+        );
+
+        if ($deleted > 0) {
+            $this->audit->log(AuditEvent::Deleted, null, [], [
+                'retention' => 'expired_shift_sessions',
+                'deleted' => $deleted,
+                'kept_days' => $this->days(),
+                'cutoff' => $cutoff->toDateTimeString(),
+            ]);
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Delete every audit log entry older than the retention cutoff. On a syncing booth, entries not
+     * yet delivered to central are kept until they are. One new entry records the prune itself.
+     *
+     * @return int the number of audit log entries deleted
+     */
+    public function pruneExpiredAuditLogs(?CarbonInterface $now = null): int
+    {
+        $cutoff = $this->cutoff($now);
+
+        $deleted = $this->deleteIn(
+            $this->keepUnsynced(AuditLog::query()->where('created_at', '<', $cutoff))
+        );
+
+        if ($deleted > 0) {
+            $this->audit->log(AuditEvent::Deleted, null, [], [
+                'retention' => 'expired_audit_logs',
+                'deleted' => $deleted,
+                'kept_days' => $this->days(),
+                'cutoff' => $cutoff->toDateTimeString(),
+            ]);
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Delete one closed shift session by hand, together with all of its tickets. Running shifts are
+     * refused so a shift in progress can never be lost.
+     *
+     * @return bool whether the session was deleted
+     */
+    public function deleteSession(ShiftSession $session, ?User $actor = null): bool
+    {
+        if ($session->status === ShiftStatus::Open) {
+            return false;
+        }
+
+        $tickets = DB::transaction(function () use ($session): int {
+            $tickets = $this->deleteIn(TollTransaction::query()->where('shift_session_id', $session->id));
+
+            ShiftSession::query()->whereKey($session->id)->delete();
+
+            return $tickets;
+        });
+
+        $this->audit->log(AuditEvent::Deleted, $session, [], [
+            'retention' => 'shift_session_deleted',
+            'deleted' => $tickets,
+            'shift_id' => $session->shift_id,
+            'user_id' => $session->user_id,
+            'opened_at' => $session->opened_at?->toDateTimeString(),
+            'closed_at' => $session->closed_at?->toDateTimeString(),
+            'expected_cash' => $session->expected_cash,
+            'declared_cash' => $session->declared_cash,
+        ], actor: $actor);
+
+        return true;
+    }
+
+    /**
      * Delete every ticket of one closed shift session by hand. Running shifts are refused so a shift
      * in progress can never lose its tickets.
      *
@@ -109,7 +206,7 @@ class RetentionService
         });
     }
 
-    /** On a syncing booth, keep tickets that have not reached the central server yet. */
+    /** On a syncing booth, keep records that have not reached the central server yet. */
     private function keepUnsynced(Builder $query): Builder
     {
         if (AppMode::isBooth() && Toll::syncEnabled()) {
@@ -119,7 +216,7 @@ class RetentionService
         return $query;
     }
 
-    /** Delete the matched tickets in batches; returns how many were removed. */
+    /** Delete the matched rows in batches; returns how many were removed. */
     private function deleteIn(Builder $query): int
     {
         $deleted = 0;

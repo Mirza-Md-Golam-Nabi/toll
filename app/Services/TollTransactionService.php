@@ -73,13 +73,6 @@ class TollTransactionService
                 'issued_at' => $issuedAt,
             ]]);
 
-            $this->audit->log(AuditEvent::TicketIssued, $transaction, new: [
-                'ticket_no' => $transaction->ticket_no,
-                'category' => $category->code,
-                'amount' => $transaction->amount,
-                'plate_number' => $plate,
-            ], actor: $operator);
-
             return $transaction->setRelation('category', $category)->setRelation('operator', $operator);
         });
     }
@@ -138,13 +131,12 @@ class TollTransactionService
         });
     }
 
-    public function registerReprint(TollTransaction $transaction, User $actor, ?string $reason = null): TollTransaction
+    /** Counts a reprint on the ticket itself; reprints are not written to the audit log. */
+    public function registerReprint(TollTransaction $transaction): TollTransaction
     {
         $this->guardNotVoided($transaction);
 
         $transaction->increment('print_count');
-
-        $this->audit->log(AuditEvent::TicketReprinted, $transaction, new: ['print_count' => $transaction->print_count], reason: $reason, actor: $actor);
 
         return $transaction;
     }

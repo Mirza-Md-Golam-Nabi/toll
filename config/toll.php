@@ -57,9 +57,8 @@ return [
         // What is printed on the receipt, comma separated (App\Enums\ReceiptItem).
         'receipt_items' => implode(',', ReceiptItem::values()),
 
-        // Old toll transactions are pruned daily to keep the database small. When enabled, only the
-        // last `retention_days` days of tickets are kept; older ones are deleted. Shift summaries and
-        // the audit trail are not touched. Configured on the Settings page (central / stand-alone).
+        // Old toll transactions, shift sessions and audit logs are pruned daily to keep the database
+        // small. When enabled, only the last `retention_days` days are kept; older ones are deleted. Configured on the Settings page (central / stand-alone).
         'retention_enabled' => true,
         'retention_days' => 7,
     ],

@@ -31,9 +31,10 @@ class ShiftSessionPolicy
         return false;
     }
 
+    /** Deleting a closed shift session and its tickets; a running shift can never be deleted. */
     public function delete(User $user, ShiftSession $session): bool
     {
-        return false;
+        return ! $session->isOpen() && $user->hasPermission(Permission::DeleteTransactions);
     }
 
     public function deleteAny(User $user): bool

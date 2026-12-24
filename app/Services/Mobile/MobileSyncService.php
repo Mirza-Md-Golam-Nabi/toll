@@ -21,7 +21,6 @@ use App\Support\PlateNumber;
 use App\Support\Settings;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -163,6 +162,7 @@ class MobileSyncService
 
     /**
      * New tickets are inserted in bulk; a ticket pushed again only updates its print count (reprints).
+     * Issuing and reprinting tickets is not written to the audit log: the ticket row already holds it.
      *
      * @param  list<array<string, mixed>>  $rows
      * @param  list<array{id: string, reason: string}>  $rejected
@@ -186,7 +186,6 @@ class MobileSyncService
         $now = now();
         $accepted = [];
         $newRows = [];
-        $auditEntries = [];
 
         foreach ($rows as $row) {
             $ticket = $existing->get($row['id']);
@@ -200,7 +199,6 @@ class MobileSyncService
 
                 if ((int) $row['print_count'] > $ticket->print_count) {
                     $ticket->update(['print_count' => (int) $row['print_count'], 'synced_at' => $now]);
-                    $auditEntries[] = $this->auditEntry(AuditEvent::TicketReprinted, $ticket, $device->user, $now, ['print_count' => $ticket->print_count]);
                 }
 
                 $accepted[] = $ticket->id;
@@ -253,18 +251,6 @@ class MobileSyncService
         }
 
         $this->vehicles->recordPasses($newRows);
-
-        foreach ($newRows as $row) {
-            $auditEntries[] = $this->auditEntry(
-                AuditEvent::TicketIssued,
-                (new TollTransaction)->forceFill(['id' => $row['id']]),
-                $device->user,
-                Carbon::parse($row['issued_at']),
-                ['ticket_no' => $row['ticket_no'], 'amount' => $row['amount'], 'plate_number' => $row['plate_number'], 'device' => $device->code],
-            );
-        }
-
-        $this->audit->logMany($auditEntries);
 
         return $accepted;
     }

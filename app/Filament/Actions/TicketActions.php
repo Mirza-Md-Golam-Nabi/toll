@@ -59,7 +59,7 @@ final class TicketActions
             ->requiresConfirmation()
             ->modalDescription(__('The receipt will be marked DUPLICATE and logged.'))
             ->action(fn (TollTransaction $record, Component $livewire) => Feedback::attempt(function () use ($record, $livewire): void {
-                app(TollTransactionService::class)->registerReprint($record, auth()->user());
+                app(TollTransactionService::class)->registerReprint($record);
                 ReceiptDispatcher::send($livewire, $record);
             }, __('Receipt sent to printer.')));
     }

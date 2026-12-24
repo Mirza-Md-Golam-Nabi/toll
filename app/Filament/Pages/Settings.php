@@ -124,15 +124,15 @@ class Settings extends Page
                             ->required(),
                     ]),
                 Section::make(__('Data retention'))
-                    ->description(__('Old tickets are deleted every night to keep the database small. Only the tickets are removed; shift summaries and the audit trail are kept.'))
+                    ->description(__('Old tickets, shift sessions and audit logs are deleted every night to keep the database small.'))
                     ->columns(2)
                     ->components([
                         Toggle::make('retention_enabled')
-                            ->label(__('Delete old tickets automatically'))
+                            ->label(__('Delete old data automatically'))
                             ->default(true)
                             ->live(),
                         TextInput::make('retention_days')
-                            ->label(__('Days of tickets to keep'))
+                            ->label(__('Days of data to keep'))
                             ->numeric()
                             ->integer()
                             ->minValue(1)
@@ -141,7 +141,7 @@ class Settings extends Page
                             ->required(fn (callable $get): bool => (bool) $get('retention_enabled'))
                             ->disabled(fn (callable $get): bool => ! $get('retention_enabled'))
                             ->dehydrated()
-                            ->helperText(__('Only this many days of the most recent tickets are kept; anything older is deleted.')),
+                            ->helperText(__('Only this many days of the most recent tickets, shift sessions and audit logs are kept; anything older is deleted.')),
                     ]),
             ]);
     }

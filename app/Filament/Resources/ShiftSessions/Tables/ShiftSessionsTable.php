@@ -65,6 +65,7 @@ class ShiftSessionsTable
                 ShiftActions::close(),
                 ShiftActions::recordCash(),
                 ShiftActions::deleteTickets(),
+                ShiftActions::delete(),
             ]);
     }
 }

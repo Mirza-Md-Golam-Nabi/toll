@@ -167,7 +167,7 @@ class TollCollection extends Page
         }
 
         Feedback::attempt(function () use ($transaction): void {
-            app(TollTransactionService::class)->registerReprint($transaction, auth()->user());
+            app(TollTransactionService::class)->registerReprint($transaction);
             ReceiptDispatcher::send($this, $transaction);
         }, __('Receipt sent to printer.'));
 

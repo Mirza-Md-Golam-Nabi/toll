@@ -39,7 +39,7 @@ it('previews a ticket receipt without printing or counting it', function (string
 })->with(['booth', 'central']);
 
 it('marks the preview of a reprinted ticket as duplicate', function () {
-    app(TollTransactionService::class)->registerReprint($this->ticket, $this->setup->operator);
+    app(TollTransactionService::class)->registerReprint($this->ticket);
     $this->actingAs($this->setup->operator);
 
     Livewire::test(ListTollTransactions::class)

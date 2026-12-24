@@ -3,6 +3,7 @@
 use App\Enums\ShiftStatus;
 use App\Enums\TransactionStatus;
 use App\Filament\Pages\TollCollection;
+use App\Filament\Resources\ShiftSessions\Pages\ListShiftSessions;
 use App\Filament\Resources\TollTransactions\Pages\ListTollTransactions;
 use App\Filament\Widgets\CategoryChart;
 use App\Filament\Widgets\LatestTickets;
@@ -10,6 +11,7 @@ use App\Filament\Widgets\RevenueChart;
 use App\Filament\Widgets\ShiftsAwaitingCash;
 use App\Filament\Widgets\TollStatsOverview;
 use App\Models\ShiftSession;
+use App\Models\TollTransaction;
 use App\Models\User;
 use App\Services\ShiftService;
 use App\Services\TollTransactionService;
@@ -72,6 +74,35 @@ it('keeps the collected cash away from the booth operator', function () {
     expect(ShiftsAwaitingCash::canView())->toBeFalse()
         ->and($this->setup->operator->can('recordCash', $session->fresh()))->toBeFalse()
         ->and($this->setup->manager->can('recordCash', $session->fresh()))->toBeTrue();
+});
+
+it('lets the super admin delete a closed shift session with its tickets', function () {
+    $session = openShift($this->setup);
+    app(TollTransactionService::class)->issue($this->setup->operator, $this->setup->car);
+    app(ShiftService::class)->close($session, $this->setup->operator);
+    $this->actingAs(User::factory()->superAdmin()->create());
+
+    Livewire::test(ListShiftSessions::class)
+        ->callAction(TestAction::make('deleteSession')->table($session))
+        ->assertCanNotSeeTableRecords([$session]);
+
+    expect(ShiftSession::whereKey($session->id)->exists())->toBeFalse()
+        ->and(TollTransaction::count())->toBe(0);
+});
+
+it('never offers to delete a running shift session or to users without the permission', function () {
+    $open = openShift($this->setup);
+    $closed = ShiftSession::factory()->create([
+        'booth_id' => $this->setup->booth->id,
+        'shift_id' => $this->setup->shift->id,
+        'user_id' => $this->setup->operator->id,
+        'status' => ShiftStatus::Closed,
+    ]);
+    $admin = User::factory()->superAdmin()->create();
+
+    expect($admin->can('delete', $open))->toBeFalse()
+        ->and($admin->can('delete', $closed))->toBeTrue()
+        ->and($this->setup->manager->can('delete', $closed))->toBeFalse();
 });
 
 it('voids a ticket from the table only with the manager PIN', function () {

@@ -99,6 +99,37 @@ final class ShiftActions
             });
     }
 
+    /**
+     * Permanently delete a closed shift session together with all of its tickets. The audit trail
+     * keeps a record of it, and a running shift can never be deleted.
+     */
+    public static function delete(): Action
+    {
+        return Action::make('deleteSession')
+            ->label(__('Delete shift'))
+            ->icon(Heroicon::OutlinedXCircle)
+            ->color('danger')
+            ->authorize('delete')
+            ->requiresConfirmation()
+            ->modalHeading(__('Delete this shift session?'))
+            ->modalDescription(__('The shift session and every ticket in it are permanently deleted. This cannot be undone.'))
+            ->modalSubmitActionLabel(__('Delete shift'))
+            ->action(function (ShiftSession $record, Action $action): void {
+                /** @var User $user */
+                $user = auth()->user();
+
+                if (! app(RetentionService::class)->deleteSession($record, $user)) {
+                    Feedback::error(__('A running shift cannot be deleted.'));
+
+                    return;
+                }
+
+                Notification::make()->title(__('Shift session deleted.'))->success()->send();
+
+                $action->success();
+            });
+    }
+
     public static function recordCash(): Action
     {
         return Action::make('recordCash')
