@@ -5,6 +5,7 @@ namespace App\Services\Reports;
 use App\Models\TollTransaction;
 use App\Services\TransactionAggregates;
 use Carbon\CarbonPeriod;
+use Collator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -72,7 +73,7 @@ class ReportService
             ] + TransactionAggregates::normalize($row));
     }
 
-    /** Shift-wise collection (one row per shift session, with cash reconciliation). */
+    /** Shift-wise collection (one row per shift session, with cash reconciliation), newest shift first. */
     public function byShiftSession(ReportFilters $filters): Collection
     {
         $columns = [
@@ -86,7 +87,7 @@ class ReportService
             ->join('shifts', 'shifts.id', '=', 'shift_sessions.shift_id')
             ->join('users', 'users.id', '=', 'shift_sessions.user_id')
             ->join('booths', 'booths.id', '=', 'shift_sessions.booth_id')
-            ->orderBy('shift_sessions.opened_at')
+            ->orderByDesc('shift_sessions.opened_at')
             ->get()
             ->map(fn (object $row) => [
                 'label' => $row->shift_name,
@@ -100,13 +101,20 @@ class ReportService
             ] + TransactionAggregates::normalize($row));
     }
 
-    /** Operator-wise collection. */
+    /**
+     * Operator-wise collection, in alphabetical order of the operator's name. Sorted with the
+     * current locale's collation, so Bangla names follow the Bangla alphabet and English names
+     * ignore letter case, which a plain database sort does not do.
+     */
     public function byOperator(ReportFilters $filters): Collection
     {
+        $collator = new Collator(app()->getLocale());
+
         return $this->grouped($filters, ['users.name AS operator_name'], ['users.id', 'users.name'])
             ->join('users', 'users.id', '=', 'toll_transactions.user_id')
-            ->orderBy('users.name')
             ->get()
+            ->sort(fn (object $a, object $b): int => (int) $collator->compare($a->operator_name, $b->operator_name))
+            ->values()
             ->map(fn (object $row) => ['label' => $row->operator_name] + TransactionAggregates::normalize($row));
     }
 

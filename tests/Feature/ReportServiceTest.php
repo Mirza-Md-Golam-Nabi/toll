@@ -1,8 +1,13 @@
 <?php
 
+use App\Enums\ShiftStatus;
+use App\Filament\Pages\Reports;
+use App\Models\ShiftSession;
 use App\Models\TollTransaction;
+use App\Models\User;
 use App\Services\Reports\ReportFilters;
 use App\Services\Reports\ReportService;
+use Livewire\Livewire;
 
 beforeEach(function () {
     $this->setup = tollSetup();
@@ -49,3 +54,53 @@ it('streams a CSV export', function () {
 
     expect(substr_count($csv, "\n"))->toBe(6);
 });
+
+it('lists the days on the reports page newest first', function () {
+    $this->actingAs(User::factory()->superAdmin()->create());
+
+    $days = Livewire::test(Reports::class)->instance()->daily;
+
+    expect($days->first()['label'])->toBe(now()->toDateString())
+        ->and($days->last()['label'] < $days->first()['label'])->toBeTrue();
+});
+
+it('lists shift sessions newest first', function () {
+    $older = ShiftSession::factory()->create([
+        'booth_id' => $this->setup->booth->id,
+        'shift_id' => $this->setup->shift->id,
+        'user_id' => $this->setup->operator->id,
+        'status' => ShiftStatus::Closed,
+        'opened_at' => now()->subHours(20),
+        'closed_at' => now()->subHours(12),
+    ]);
+    TollTransaction::factory()->for($older)->create([
+        'booth_id' => $this->setup->booth->id,
+        'user_id' => $this->setup->operator->id,
+        'vehicle_category_id' => $this->setup->car->id,
+        'issued_at' => now()->subHours(15),
+    ]);
+
+    $sessions = $this->reports->byShiftSession(ReportFilters::lastDays(3));
+
+    expect($sessions)->toHaveCount(2)
+        ->and((string) $sessions->first()['opened_at'] > (string) $sessions->last()['opened_at'])->toBeTrue();
+});
+
+it('lists operators in alphabetical order of their name', function (string $locale, array $names, array $expected) {
+    app()->setLocale($locale);
+
+    foreach ($names as $name) {
+        TollTransaction::factory()->for($this->session)->create([
+            'booth_id' => $this->setup->booth->id,
+            'user_id' => User::factory()->create(['name' => $name])->id,
+            'vehicle_category_id' => $this->setup->car->id,
+        ]);
+    }
+
+    $labels = $this->reports->byOperator(ReportFilters::today())->pluck('label')->all();
+
+    expect(array_values(array_intersect($labels, $names)))->toBe($expected);
+})->with([
+    'English, any letter case' => ['en', ['zia', 'Babul', 'anis'], ['anis', 'Babul', 'zia']],
+    'Bangla alphabet' => ['bn', ['হাবিল', 'য়াসিন', 'জিয়া', 'অনিক'], ['অনিক', 'জিয়া', 'য়াসিন', 'হাবিল']],
+]);

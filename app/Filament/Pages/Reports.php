@@ -96,10 +96,11 @@ class Reports extends Page
         return app(ReportService::class)->totals($this->reportFilters);
     }
 
+    /** Daily collection, newest day first (the dashboard charts keep the oldest-first order). */
     #[Computed]
     public function daily(): Collection
     {
-        return app(ReportService::class)->byDay($this->reportFilters);
+        return app(ReportService::class)->byDay($this->reportFilters)->reverse()->values();
     }
 
     #[Computed]
