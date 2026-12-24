@@ -8,7 +8,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('toll:prune')]
-#[Description('Delete toll transactions, shift sessions and audit logs older than the retention window set in the admin panel')]
+#[Description('Close and delete stale shifts, and delete toll transactions, shift sessions and audit logs older than the retention window set in the admin panel')]
 class PruneTransactionsCommand extends Command
 {
     public function handle(RetentionService $retention): int
@@ -19,11 +19,12 @@ class PruneTransactionsCommand extends Command
             return self::SUCCESS;
         }
 
+        $staleSessions = $retention->pruneStaleSessions();
         $tickets = $retention->pruneExpired();
         $sessions = $retention->pruneExpiredSessions();
         $auditLogs = $retention->pruneExpiredAuditLogs();
 
-        $this->info("Kept the last {$retention->days()} days. Deleted {$tickets} transactions, {$sessions} shift sessions and {$auditLogs} audit log entries.");
+        $this->info("Kept the last {$retention->days()} days. Closed and deleted {$staleSessions} running shifts. Deleted {$tickets} transactions, {$sessions} shift sessions and {$auditLogs} audit log entries.");
 
         return self::SUCCESS;
     }

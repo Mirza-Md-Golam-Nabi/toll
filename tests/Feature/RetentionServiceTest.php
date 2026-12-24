@@ -227,3 +227,68 @@ it('removes the stored ticket issue and reprint audit entries and keeps the rest
     expect(AuditLog::query()->whereIn('event', [AuditEvent::TicketIssued, AuditEvent::TicketReprinted])->count())->toBe(0)
         ->and(AuditLog::query()->where('event', AuditEvent::TicketVoided)->count())->toBe(1);
 });
+
+/** A running shift session opened the given number of days ago, with tickets issued when it opened. */
+function openSessionDaysAgo(object $setup, int $days, int $tickets = 0, ?string $syncedAt = null): ShiftSession
+{
+    $session = ShiftSession::factory()->create([
+        'booth_id' => $setup->booth->id,
+        'shift_id' => $setup->shift->id,
+        'user_id' => $setup->operator->id,
+        'status' => ShiftStatus::Open,
+        'opened_at' => now()->subDays($days),
+        'closed_at' => null,
+    ]);
+
+    TollTransaction::factory()->count($tickets)->create([
+        'shift_session_id' => $session->id,
+        'vehicle_category_id' => $setup->car->id,
+        'issued_at' => now()->subDays($days),
+        'synced_at' => $syncedAt,
+    ]);
+
+    return $session;
+}
+
+it('closes and deletes a shift left running since before the retention window', function () {
+    $stale = openSessionDaysAgo($this->setup, 10, 3);
+
+    $deleted = app(RetentionService::class)->pruneStaleSessions();
+
+    expect($deleted)->toBe(1)
+        ->and(ShiftSession::whereKey($stale->id)->exists())->toBeFalse()
+        ->and(TollTransaction::count())->toBe(0)
+        ->and(AuditLog::where('event', AuditEvent::ShiftClosed)->where('auditable_id', $stale->id)->exists())->toBeTrue();
+});
+
+it('leaves a shift running that opened inside the retention window', function () {
+    $running = openSessionDaysAgo($this->setup, 2, 1);
+
+    $deleted = app(RetentionService::class)->pruneStaleSessions();
+
+    expect($deleted)->toBe(0)
+        ->and($running->fresh()->status)->toBe(ShiftStatus::Open)
+        ->and(TollTransaction::count())->toBe(1);
+});
+
+it('only closes a stale shift on a syncing booth until its tickets reach central', function () {
+    config(['toll.mode' => 'booth', 'toll.sync.central_url' => 'http://central.test', 'toll.sync.token' => 'x']);
+    $stale = openSessionDaysAgo($this->setup, 10, 2);
+
+    $deleted = app(RetentionService::class)->pruneStaleSessions();
+
+    expect($deleted)->toBe(0)
+        ->and($stale->fresh()->status)->toBe(ShiftStatus::Closed)
+        ->and(TollTransaction::count())->toBe(2);
+});
+
+it('closes and deletes stale running shifts from the daily command', function () {
+    $stale = openSessionDaysAgo($this->setup, 10, 2);
+    $running = openSessionDaysAgo($this->setup, 1, 1);
+
+    $this->artisan('toll:prune')->assertSuccessful();
+
+    expect(ShiftSession::whereKey($stale->id)->exists())->toBeFalse()
+        ->and(ShiftSession::whereKey($running->id)->exists())->toBeTrue()
+        ->and(TollTransaction::count())->toBe(1);
+});

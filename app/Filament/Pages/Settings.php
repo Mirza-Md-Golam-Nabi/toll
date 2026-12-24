@@ -141,7 +141,7 @@ class Settings extends Page
                             ->required(fn (callable $get): bool => (bool) $get('retention_enabled'))
                             ->disabled(fn (callable $get): bool => ! $get('retention_enabled'))
                             ->dehydrated()
-                            ->helperText(__('Only this many days of the most recent tickets, shift sessions and audit logs are kept; anything older is deleted.')),
+                            ->helperText(__('Only this many days of the most recent tickets, shift sessions and audit logs are kept; anything older is deleted. A shift still running from before then is closed and deleted with its tickets.')),
                     ]),
             ]);
     }

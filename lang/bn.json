@@ -337,7 +337,7 @@
     "Delete old data automatically": "পুরোনো ডেটা স্বয়ংক্রিয়ভাবে মুছে ফেলুন",
     "Days of data to keep": "কত দিনের ডেটা রাখা হবে",
     "days": "দিন",
-    "Only this many days of the most recent tickets, shift sessions and audit logs are kept; anything older is deleted.": "শুধু সাম্প্রতিক এই কয়দিনের টিকিট, শিফট সেশন ও অডিট লগ রাখা হয়; এর চেয়ে পুরোনো সব মুছে ফেলা হয়।",
+    "Only this many days of the most recent tickets, shift sessions and audit logs are kept; anything older is deleted. A shift still running from before then is closed and deleted with its tickets.": "শুধু সাম্প্রতিক এই কয়দিনের টিকিট, শিফট সেশন ও অডিট লগ রাখা হয়; এর চেয়ে পুরোনো সব মুছে ফেলা হয়। এর আগে খোলা কোনো শিফট এখনো চালু থাকলে সেটি বন্ধ করে টিকিটসহ মুছে ফেলা হয়।",
     "Delete tickets": "টিকিট মুছুন",
     "Delete the tickets of this shift?": "এই শিফটের টিকিটগুলো মুছে ফেলবেন?",
     "Every ticket of this shift is permanently deleted to free up space. The shift summary stays. This cannot be undone.": "জায়গা খালি করতে এই শিফটের প্রতিটি টিকিট স্থায়ীভাবে মুছে ফেলা হবে। শিফটের সারসংক্ষেপ থেকে যাবে। এটি আর ফেরানো যাবে না।",
@@ -346,5 +346,6 @@
     "Delete this shift session?": "এই শিফট সেশনটি মুছে ফেলবেন?",
     "The shift session and every ticket in it are permanently deleted. This cannot be undone.": "শিফট সেশনটি ও এর প্রতিটি টিকিট স্থায়ীভাবে মুছে ফেলা হবে। এটি আর ফেরানো যাবে না।",
     "A running shift cannot be deleted.": "চলমান শিফট মোছা যায় না।",
-    "Shift session deleted.": "শিফট সেশন মুছে ফেলা হয়েছে।"
+    "Shift session deleted.": "শিফট সেশন মুছে ফেলা হয়েছে।",
+    "Actions": "অ্যাকশন"
 }

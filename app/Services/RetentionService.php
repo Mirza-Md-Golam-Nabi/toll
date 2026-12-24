@@ -20,13 +20,13 @@ use Illuminate\Support\Facades\DB;
  * Keeps the database small by removing old toll transactions, the shift sessions they belonged to
  * and old audit log entries.
  *
- * The daily job runs pruneExpired(), pruneExpiredSessions() and pruneExpiredAuditLogs() on a
- * retention window the admin sets. By hand, an admin can clear the tickets of one closed shift with purgeSession(), or remove
+ * The daily job runs pruneStaleSessions(), pruneExpired(), pruneExpiredSessions() and
+ * pruneExpiredAuditLogs() on a retention window the admin sets. By hand, an admin can clear the tickets of one closed shift with purgeSession(), or remove
  * the closed shift together with its tickets with deleteSession().
  */
 class RetentionService
 {
-    public function __construct(private AuditLogger $audit) {}
+    public function __construct(private AuditLogger $audit, private ShiftService $shifts) {}
 
     /** Whether the daily automatic prune is switched on. */
     public function isEnabled(): bool
@@ -44,6 +44,36 @@ class RetentionService
     public function cutoff(?CarbonInterface $now = null): CarbonImmutable
     {
         return CarbonImmutable::instance($now ?? now())->subDays($this->days());
+    }
+
+    /**
+     * Close and delete every shift left running since before the retention cutoff, together with all
+     * of its tickets. Each shift is closed the normal way first, so its summary and the closing are
+     * recorded in the audit log. On a syncing booth, a shift whose tickets have not reached central
+     * yet is only closed; it is deleted with the other closed shifts once its tickets are delivered.
+     *
+     * @return int the number of shift sessions deleted
+     */
+    public function pruneStaleSessions(?CarbonInterface $now = null): int
+    {
+        $cutoff = $this->cutoff($now);
+        $deleted = 0;
+
+        ShiftSession::query()
+            ->open()
+            ->where('opened_at', '<', $cutoff)
+            ->get()
+            ->each(function (ShiftSession $session) use (&$deleted): void {
+                $this->shifts->close($session);
+
+                if ($this->hasUndeliveredTickets($session)) {
+                    return;
+                }
+
+                $deleted += (int) $this->deleteSession($session);
+            });
+
+        return $deleted;
     }
 
     /**
@@ -204,6 +234,14 @@ class RetentionService
         return $query->whereDoesntHave('shiftSession', function (Builder $session): void {
             $session->where('status', ShiftStatus::Open->value);
         });
+    }
+
+    /** Whether a syncing booth still holds tickets of this shift that central has not received. */
+    private function hasUndeliveredTickets(ShiftSession $session): bool
+    {
+        return AppMode::isBooth()
+            && Toll::syncEnabled()
+            && TollTransaction::query()->where('shift_session_id', $session->id)->whereNull('synced_at')->exists();
     }
 
     /** On a syncing booth, keep records that have not reached the central server yet. */
