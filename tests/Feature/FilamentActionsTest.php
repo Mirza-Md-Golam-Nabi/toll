@@ -6,6 +6,7 @@ use App\Filament\Pages\TollCollection;
 use App\Filament\Resources\ShiftSessions\Pages\ListShiftSessions;
 use App\Filament\Resources\TollTransactions\Pages\ListTollTransactions;
 use App\Filament\Widgets\CategoryChart;
+use App\Filament\Widgets\LatestShiftSessions;
 use App\Filament\Widgets\LatestTickets;
 use App\Filament\Widgets\RevenueChart;
 use App\Filament\Widgets\ShiftsAwaitingCash;
@@ -30,7 +31,26 @@ it('renders every dashboard widget for the super admin', function (string $widge
     $this->actingAs(User::factory()->superAdmin()->create());
 
     Livewire::test($widget)->assertOk();
-})->with([TollStatsOverview::class, RevenueChart::class, CategoryChart::class, LatestTickets::class, ShiftsAwaitingCash::class]);
+})->with([TollStatsOverview::class, RevenueChart::class, CategoryChart::class, LatestTickets::class, ShiftsAwaitingCash::class, LatestShiftSessions::class]);
+
+it('shows the latest shift sessions on the dashboard to the super admin only', function () {
+    $session = openShift($this->setup);
+
+    $this->actingAs($this->setup->manager);
+    expect(LatestShiftSessions::canView())->toBeFalse()
+        ->and(ShiftsAwaitingCash::canView())->toBeTrue();
+
+    $this->actingAs($this->setup->operator);
+    expect(LatestShiftSessions::canView())->toBeFalse();
+
+    $this->actingAs(User::factory()->superAdmin()->create());
+    expect(LatestShiftSessions::canView())->toBeTrue()
+        ->and(ShiftsAwaitingCash::canView())->toBeTrue();
+
+    Livewire::test(LatestShiftSessions::class)
+        ->assertCanSeeTableRecords([$session])
+        ->assertSee(__('View all'));
+});
 
 it('opens and closes a shift from the collection screen without asking for cash', function () {
     $this->actingAs($this->setup->operator);
